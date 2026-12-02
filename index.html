@@ -125,10 +125,12 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 html{-webkit-text-size-adjust:100%}
 #rt{position:fixed;left:0;top:0;width:100%;height:100%;transform-origin:0 0}
 #rt.rot #app{height:100%}
-:root{color-scheme:dark;--gap:12px}
+:root{color-scheme:dark;--gap:26px}
 #bbox .h{width:11px;height:11px;margin:-5.5px}
-#bbox.sm .h.e{display:none}
-#bbox.sm .h::after{inset:-12px}
+#bbox.tiny .h.e{display:none}
+#bbox.tiny .h::after{inset:-12px}
+#bbox{border-radius:0!important}
+#bbox .h{border-radius:0}
 </style>
 </head>
 <body data-mode="play">
@@ -506,7 +508,7 @@ function hint(){const h=$('#hint');h.hidden=keys.length>0;
   h.textContent=mode==='edit'?'LONG PRESS ANYWHERE\nTO ADD A PAD':'HOLD PLAY BUTTON\nTO ENTER EDIT MODE'}
 function updateBox(){const k=sel&&mode==='edit'?get(sel):null;if(!k){bbox.hidden=true;return}
   bbox.hidden=false;Object.assign(bbox.style,{left:k.x-2+'px',top:k.y-2+'px',width:k.w+4+'px',height:k.h+4+'px'});
-  bbox.classList.toggle('circ',k.shape==='circle');bbox.classList.toggle('sm',Math.min(k.w,k.h)<140)}
+  bbox.classList.toggle('circ',k.shape==='circle');bbox.classList.toggle('tiny',Math.min(k.w,k.h)<140)}
 (()=>{for(const dy of[-1,0,1])for(const dx of[-1,0,1]){if(!dx&&!dy)continue;
   const h=document.createElement('div');h.className='h'+(dx&&dy?'':' e');h.dataset.dx=dx;h.dataset.dy=dy;
   h.style.left=(dx+1)*50+'%';h.style.top=(dy+1)*50+'%';bbox.appendChild(h)}})();

@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <!-- PWA / フルスクリーン用メタタグ -->
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -46,11 +47,12 @@ body[data-mode=edit] #stage{border-color:rgba(143,208,255,.6);
   background:radial-gradient(circle at 0 0,rgba(143,208,255,.28) 1px,transparent 1.4px) 0 0/28px 28px,#000}
 #web{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
 .edge{stroke:rgba(255,255,255,.17);stroke-width:1;vector-effect:non-scaling-stroke;transition:stroke 1.4s ease-out}
-.edge.lit{stroke:rgba(255,255,255,.9);transition:none;filter:drop-shadow(0 0 3px #fff)}
+.edge.lit{stroke:#fff;stroke-width:1.5;transition:none}
 body[data-mode=edit] .edge{stroke-dasharray:2 5}
 #hint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:rgba(255,255,255,.35);font-size:10px;line-height:2;padding:40px;pointer-events:none;white-space:pre-line}
 .key{position:absolute;z-index:1;touch-action:none;background:#000;border:1px solid color-mix(in srgb,var(--c) 75%,transparent)}
 .key::before{content:"";position:absolute;inset:7px;border-radius:inherit;border:1px solid color-mix(in srgb,var(--c) 22%,transparent)}
+.key.unset{border-style:dashed}
 .key.circle{border-radius:50%}.key.rect{border-radius:6px}
 .key .n{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:var(--c)}
 .key .g{position:absolute;inset:0;border-radius:inherit;opacity:0;pointer-events:none;
@@ -90,6 +92,10 @@ h3{margin:0 0 14px;font-size:9px;font-weight:400;color:var(--dim);letter-spacing
 #sw input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
 .notes{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
 #chips{font:400 17px var(--mono);letter-spacing:.08em;min-height:26px}
+#chips.empty{font-size:11px;color:var(--dim);letter-spacing:.14em}
+.sm:disabled{opacity:.3;pointer-events:none}
+#lab{width:100%;height:54px;padding:0 16px;border:1px solid rgba(255,255,255,.28);border-radius:4px;background:#000;color:#fff;font:300 16px "Inter",system-ui,sans-serif;letter-spacing:.02em;-webkit-user-select:text;user-select:text;outline:0;touch-action:manipulation}
+#lab:focus{border-color:var(--ac)}
 .sm{height:38px;padding:0 16px;border:1px solid rgba(255,255,255,.28);border-radius:19px;font-size:10px}
 .pnav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;color:var(--dim);font:9px var(--mono);letter-spacing:.25em}
 .pnav button{width:60px;height:42px;border:1px solid rgba(255,255,255,.28);border-radius:4px;font-size:14px}
@@ -115,9 +121,15 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 #plist .row{height:72px;margin-bottom:10px;text-align:left}
 #plist .row small{display:block;font:9px var(--mono);letter-spacing:.12em;color:var(--dim);margin-top:3px}
 #plist .row.on{border-color:#fff}
+html{-webkit-text-size-adjust:100%}
+#rot{display:none;position:fixed;inset:0;z-index:9999;background:#000;color:#fff;place-items:center;text-align:center;padding:24px;
+  font:400 11px/2.2 var(--mono);letter-spacing:.22em;text-transform:uppercase;touch-action:none}
+#rot b{display:block;font:300 34px/1 sans-serif;margin-bottom:14px}
+@media screen and (orientation:landscape) and (max-height:600px){#rot{display:grid}#app,.sh{visibility:hidden}}
 </style>
 </head>
 <body data-mode="play">
+<div id="rot"><div><b>▯</b>PLEASE USE IN PORTRAIT<br>縦画面で使用してください</div></div>
 <div id="app">
   <div id="bar">
     <div><div id="title">FREE KEYS</div><div id="info"></div></div>
@@ -137,8 +149,9 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
     <section><h3>SHAPE</h3><div class="seg" id="shape"><button data-v="circle">CIRCLE</button><button data-v="rect">RECT</button></div></section>
     <section><h3>SOUND</h3><button class="row" id="timbreBtn"><span id="timbreName"></span><span>›</span></button></section>
     <section><h3>COLOR</h3><div id="sw"></div></section>
+    <section><h3>LABEL</h3><input id="lab" type="text" maxlength="12" placeholder="NONE" autocomplete="off" autocapitalize="off" spellcheck="false"></section>
     <section><h3>PITCH</h3>
-      <div class="notes"><div id="chips"></div><button class="sm" id="clr">RESET</button></div>
+      <div class="notes"><div id="chips"></div><div style="display:flex;gap:8px"><button class="sm" id="prev">▶ PREVIEW</button><button class="sm" id="clr">CLEAR</button></div></div>
       <div class="pnav"><button id="pl">◀</button><span>OCTAVE</span><button id="pr">▶</button></div>
       <div id="piano"><div id="pk"></div></div>
     </section>
@@ -316,7 +329,20 @@ function ensureCtx(){                                        // 起動時に生�
   const bg=ac.createGain();bg.gain.value=.08;bus.connect(bg);bg.connect(body);body.connect(comp);
   noiseBuf=ac.createBuffer(1,ac.sampleRate*.08|0,ac.sampleRate);
   const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
-function initAudio(){ensureCtx();if(ac.state!=='running')ac.resume()}
+/* iOS: 消音スイッチ対策(無音<audio>をメディアチャネルで再生)+中断(suspended/interrupted)からの復帰 */
+function silentWav(){const n=800,b=new Uint8Array(44+n*2),dv=new DataView(b.buffer),w=(o,t)=>[...t].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+  w(0,'RIFF');dv.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);
+  dv.setUint32(24,8000,true);dv.setUint32(28,16000,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);w(36,'data');dv.setUint32(40,n*2,true);
+  let t='';for(let i=0;i<b.length;i++)t+=String.fromCharCode(b[i]);return 'data:audio/wav;base64,'+btoa(t)}
+let sil=null;
+function mkSil(){sil=document.createElement('audio');sil.src=silentWav();sil.loop=true;sil.preload='auto';
+  sil.setAttribute('playsinline','');sil.setAttribute('webkit-playsinline','');sil.style.display='none';document.body.appendChild(sil)}
+async function wake(){
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}   // iOS16.4+: 消音モードでも再生
+  if(!sil)mkSil();
+  if(sil.paused)sil.play().catch(()=>{});                                         // 旧iOS向け: <audio>でメディアチャネル化
+  if(ac&&ac.state!=='running'){try{await ac.resume()}catch{}}}
+function initAudio(){ensureCtx();wake()}
 
 /* 強さ→レイヤー選択/クロスフェード、音量、明るさ(ローパス+高域シェルフ)、打鍵の柔らかさ */
 function recStart(m,vel){
@@ -381,21 +407,58 @@ function synthStart(m,vel){
 /* 録音サンプル → モデルサンプル → シンセ の順で最初に使えるものを鳴らす */
 const pianoStart=(m,v)=>recStart(m,v)||modelStart(m,v)||synthStart(m,v);
 
-/* ===== ベロシティ推定 ===== */
-let sMin=5,sMax=22;                                         // 指の接触サイズ(px)の適応レンジ
-function estVel(e,r,k){
+/* ===== ベロシティ推定 =====
+   ソース: ①筆圧(force/pressure) ②接触面積 ③加速度センサー(Z軸の打鍵衝撃) ④タップ位置
+   「信頼できるソースだけ」を重み付き平均 → べき乗カーブ → 感度ゲイン */
+const vst={fs:new Set(),smin:1e9,smax:0,hist:[]};     // 筆圧が連続値か判定 / 接触面積の適応レンジ
+const mo={on:false,tried:false,base:null,floor:.2,max:1.5,last:0,buf:[]};
+const touchQ=[];                                       // touchstartのforce/radiusを直近分だけ保持
+function reqMotion(){                                  // ユーザー操作(pointerup/touchend/click)内で呼ぶ
+  if(mo.tried||typeof DeviceMotionEvent==='undefined')return;
+  const D=DeviceMotionEvent;
+  if(typeof D.requestPermission==='function'){mo.tried=true;
+    D.requestPermission().then(r=>{if(r==='granted')startMotion()}).catch(()=>{mo.tried=false})}
+  else{mo.tried=true;startMotion()}}
+function startMotion(){if(mo.on)return;mo.on=true;addEventListener('devicemotion',onMotion)}
+function onMotion(ev){
+  const a=ev.acceleration,g=ev.accelerationIncludingGravity;let z;
+  if(a&&a.z!=null)z=a.z;
+  else if(g&&g.z!=null){if(mo.base==null)mo.base=g.z;mo.base+=(g.z-mo.base)*.08;z=g.z-mo.base}   // 重力成分を除去
+  else return;
+  const t=performance.now(),v=Math.abs(z);mo.last=t;mo.buf.push([t,v]);
+  while(mo.buf.length&&t-mo.buf[0][0]>400)mo.buf.shift();
+  if(v<mo.floor*3+.3)mo.floor+=(v-mo.floor)*.03}       // 静止時のノイズ床を学習
+function motionVel(t0){
+  if(!mo.on||performance.now()-mo.last>300)return null;   // 非対応/未許可/停止中 → 使わない
+  let pk=0;for(const[t,v]of mo.buf)if(t>=t0-50&&v>pk)pk=v; // 打鍵の直前50ms〜直後だけ見る(それ以前のノイズは無視)
+  const ex=pk-mo.floor*1.5-.15;
+  mo.max=Math.max(ex,mo.max*.97,.8);                      // 端末の固定具合に合わせて自動正規化
+  return clamp(ex/mo.max,0,1)}
+function areaVel(s){
+  if(!(s>1.5))return null;const h=vst;
+  if(s<h.smin)h.smin=s;else h.smin+=(s-h.smin)*.02;
+  if(s>h.smax)h.smax=s;else h.smax-=(h.smax-s)*.02;
+  h.hist.push(s);if(h.hist.length>4)h.hist.shift();
+  if(h.hist.length<3)return null;
+  const span=Math.max(h.smax-h.smin,h.smax*.3),sm=s*.7+h.hist.reduce((a,b)=>a+b,0)/h.hist.length*.3;   // 移動平均
+  return clamp((sm-h.smin)/span,0,1)}
+function forceVel(f){
+  if(!(f>0))return null;
+  if(f<1)vst.fs.add(Math.round(f*100));
+  return vst.fs.size<3?null:clamp(f,0,1)}              // 0/1や固定値(0.5)しか返さない端末は無視
+function estVel(e,r,k,x){
   const mode=k.vm||'auto';
   if(mode==='fixed')return clamp((k.vl??80)/100,.02,1);
-  let v=clamp((e.clientY-r.top)/r.height,0,1);              // 基本: 鍵盤内の押した位置(下ほど強い)
-  if(mode==='auto'&&e.pointerType==='touch'){
-    const p=e.pressure;
-    if(p>0&&p!==.5)v=p;                                      // 1) 実際の筆圧が取れる端末
-    else{const s=Math.sqrt((e.width||0)*(e.height||0));       // 2) 接触面積(指の腹で押すほど大)
-      if(s>2){sMin=Math.min(sMin,s);sMax=Math.max(sMax,s);v=.6*clamp((s-sMin)/(sMax-sMin),0,1)+.4*v}}
-  }
-  const gain=.6+(k.vs??50)/45;                              // 感度: 0.6〜2.8 のコントラスト
-  return clamp(.5+(v-.5)*gain,.03,1);
-}
+  const pos=clamp((e.clientY-r.top)/r.height,0,1);       // 基本: 鍵盤内の押した位置(下ほど強い)
+  let v=pos;
+  if(mode==='auto'&&e.pointerType==='touch'){x=x||{};
+    const src=[[forceVel(x.f!=null?x.f:e.pressure),.6],[motionVel(x.t||performance.now()),.5],
+      [areaVel(x.r!=null?x.r:((e.width||0)+(e.height||0))/2),.3],[pos,.15]];
+    let sw=0,sv=0;for(const[sc,w]of src)if(sc!=null){sw+=w;sv+=sc*w}
+    v=sv/sw}
+  v=Math.pow(clamp(v,0,1),.85);                          // ベロシティカーブ(弱打側をわずかに持ち上げる)
+  const gain=.6+(k.vs??50)/45;                           // 感度: 0.6〜2.8 のコントラスト
+  return clamp(.5+(v-.5)*gain,.03,1)}
 
 /* ===== データ ===== */
 let keys=[];try{keys=JSON.parse(localStorage.getItem(STORE))||[]}catch{}
@@ -423,12 +486,12 @@ function drawWeb(){
 function refreshLit(){lines.forEach(l=>l.classList.toggle('lit',(els.get(l._a)?._n>0)||(els.get(l._b)?._n>0)))}
 
 /* ===== 描画 ===== */
-function mk(k){k.vm=k.vm||'auto';if(k.vs==null)k.vs=50;if(k.vl==null)k.vl=80;
+function mk(k){if(!Array.isArray(k.notes))k.notes=[];if(typeof k.label!=='string')k.label='';k.vm=k.vm||'auto';if(k.vs==null)k.vs=50;if(k.vl==null)k.vl=80;
   const e=document.createElement('div');e.dataset.id=k.id;e._n=0;e.innerHTML='<div class="g"></div><i class="n"></i><div class="lbl"></div>';
   stage.appendChild(e);els.set(k.id,e);place(k)}
-function place(k){const e=els.get(k.id);if(!e)return;e.className='key '+k.shape+(e._n>0?' on':'');
+function place(k){const e=els.get(k.id);if(!e)return;e.className='key '+k.shape+(e._n>0?' on':'')+(k.notes.length?'':' unset');
   Object.assign(e.style,{left:k.x+'px',top:k.y+'px',width:k.w+'px',height:k.h+'px'});
-  e.style.setProperty('--c',k.color);e.lastChild.textContent=k.notes.map(nn).join(' ');drawWeb()}
+  e.style.setProperty('--c',k.color);e.lastChild.textContent=k.label;drawWeb()}
 function hint(){const h=$('#hint');h.hidden=keys.length>0;
   h.textContent=mode==='edit'?'LONG PRESS ANYWHERE\nTO ADD A PAD':'HOLD PLAY BUTTON\nTO ENTER EDIT MODE'}
 function updateBox(){const k=sel&&mode==='edit'?get(sel):null;if(!k){bbox.hidden=true;return}
@@ -448,7 +511,7 @@ pop.addEventListener('click',()=>{const f=pop._fn;hidePop();f&&f()});
 
 /* ===== モード切替(長押し) ===== */
 function setMode(m){mode=m;document.body.dataset.mode=m;
-  active.forEach(a=>{if(a.t==='play')releaseKey(a)});active.clear();
+  active.forEach(a=>{if(a.t==='play')releaseKey(a);else stopVoices(a)});active.clear();
   hidePop();select(null);$('#modeName').textContent=m==='edit'?'EDIT':'PLAY';updateInfo();hint()}
 const mb=$('#mode');let mt;
 mb.addEventListener('pointerdown',e=>{mb.setPointerCapture(e.pointerId);mb.classList.add('hold');
@@ -456,16 +519,26 @@ mb.addEventListener('pointerdown',e=>{mb.setPointerCapture(e.pointerId);mb.class
 ['pointerup','pointercancel'].forEach(ev=>mb.addEventListener(ev,()=>{clearTimeout(mt);mb.classList.remove('hold')}));
 
 /* ===== 演奏 ===== */
-function press(ke,e){const k=get(ke.dataset.id);if(!k)return;
-  const v=estVel(e,ke.getBoundingClientRect(),k);
+function press(ke,e){const k=get(ke.dataset.id);if(!k||!k.notes.length)return;   // 音程未設定は発音しない
+  const rect=ke.getBoundingClientRect(),t0=performance.now(),
+    pe={pointerType:e.pointerType,pressure:e.pressure,width:e.width,height:e.height,clientX:e.clientX,clientY:e.clientY};
   ke.setPointerCapture(e.pointerId);ke._n++;ke.classList.add('on');
   const r=document.createElement('i');r.className='ring';r.onanimationend=()=>r.remove();ke.appendChild(r);
-  const T=TIMBRES[k.timbre]||TIMBRES.piano;
-  active.set(e.pointerId,{t:'play',ke,voices:k.notes.map(m=>T.start(m,v))});
-  refreshLit();flash='VEL '+Math.round(v*127);updateInfo();clearTimeout(press._t);press._t=setTimeout(()=>{flash='';updateInfo()},900)}
-function releaseKey(a){if(--a.ke._n<=0){a.ke._n=0;a.ke.classList.remove('on')}a.voices.forEach(v=>v.release());refreshLit()}
+  const a={t:'play',ke,voices:[],dead:0};active.set(e.pointerId,a);refreshLit();
+  setTimeout(()=>{                                       // touchstart(force/radius)と打鍵の衝撃が届くのを8ms待つ
+    if(a.voices===null)return;
+    let best=null,bd=60;for(const q of touchQ){const d=Math.hypot(q.x-pe.clientX,q.y-pe.clientY)+Math.abs(q.t-t0)*.2;if(d<bd){bd=d;best=q}}
+    const v=estVel(pe,rect,k,best?{f:best.f,r:best.r,t:t0}:{t:t0}),T=TIMBRES[k.timbre]||TIMBRES.piano;
+    a.voices=k.notes.map(m=>T.start(m,v));
+    if(a.dead)a.voices.forEach(x=>x.release());          // 8ms以内に離された場合も短く鳴らす
+    flash='VEL '+Math.round(v*127);updateInfo();clearTimeout(press._t);press._t=setTimeout(()=>{flash='';updateInfo()},900)},8)}
+function stopVoices(a){if(a.voices){a.voices.forEach(v=>v.release());a.voices=null}}
+function releaseKey(a){a.dead=1;if(--a.ke._n<=0){a.ke._n=0;a.ke.classList.remove('on')}(a.voices||[]).forEach(v=>v.release());refreshLit()}
 
 /* ===== ポインタ処理 ===== */
+stage.addEventListener('touchstart',e=>{const t=performance.now();
+  for(const c of e.changedTouches)touchQ.push({t,x:c.clientX,y:c.clientY,f:c.force||0,r:((c.radiusX||c.webkitRadiusX||0)+(c.radiusY||c.webkitRadiusY||0))/2});
+  while(touchQ.length>8)touchQ.shift()},{passive:true});
 stage.addEventListener('pointerdown',e=>{
   const ke=e.target.closest('.key');
   if(mode==='play'){if(ke){initAudio();press(ke,e)}return}
@@ -475,7 +548,10 @@ stage.addEventListener('pointerdown',e=>{
   if(e.target.closest('#pop'))return;
   hidePop();
   if(ke){const k=get(ke.dataset.id);select(k.id);ke.setPointerCapture(e.pointerId);
-    active.set(e.pointerId,{t:'move',k,sx:e.clientX,sy:e.clientY,ox:k.x,oy:k.y,moved:0});return}
+    const a={t:'move',k,sx:e.clientX,sy:e.clientY,ox:k.x,oy:k.y,moved:0,voices:null};
+    if(k.notes.length){initAudio();const v=estVel(e,ke.getBoundingClientRect(),k),T=TIMBRES[k.timbre]||TIMBRES.piano;
+      a.voices=k.notes.map(m=>T.start(m,v))}                 // 編集モードでもタップで発音(未設定なら無音)
+    active.set(e.pointerId,a);return}
   select(null);const r=stage.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
   const a={t:'lp',sx:e.clientX,sy:e.clientY};
   a.timer=setTimeout(()=>{active.delete(e.pointerId);vib(20);showPop(x,y-30,'ADD PAD',()=>addKey(x,y))},PLACE_HOLD_MS);
@@ -483,7 +559,7 @@ stage.addEventListener('pointerdown',e=>{
 stage.addEventListener('pointermove',e=>{const a=active.get(e.pointerId);if(!a)return;
   const dx=e.clientX-a.sx,dy=e.clientY-a.sy;
   if(a.t==='lp'){if(Math.hypot(dx,dy)>10){clearTimeout(a.timer);active.delete(e.pointerId)}}
-  else if(a.t==='move'){if(Math.hypot(dx,dy)>8)a.moved=1;if(!a.moved)return;
+  else if(a.t==='move'){if(Math.hypot(dx,dy)>8&&!a.moved){a.moved=1;stopVoices(a)}if(!a.moved)return;
     const k=a.k;k.x=clamp(a.ox+dx,0,stage.clientWidth-k.w);k.y=clamp(a.oy+dy,0,stage.clientHeight-k.h);place(k);updateBox()}
   else if(a.t==='resize'){const k=get(sel);if(!k)return;const{hx,hy,o}=a;
     let w=hx?o.w+hx*dx:o.w,h=hy?o.h+hy*dy:o.h;
@@ -494,19 +570,19 @@ stage.addEventListener('pointermove',e=>{const a=active.get(e.pointerId);if(!a)r
 const end=e=>{const a=active.get(e.pointerId);if(!a)return;active.delete(e.pointerId);
   if(a.t==='play')releaseKey(a);
   else if(a.t==='lp')clearTimeout(a.timer);
-  else if(a.t==='move'){if(a.moved)save();else if(e.type==='pointerup'&&get(a.k.id)){const k=a.k,below=k.y<60;
+  else if(a.t==='move'){stopVoices(a);if(a.moved)save();else if(e.type==='pointerup'&&get(a.k.id)){const k=a.k,below=k.y<60;
     showPop(k.x+k.w/2,below?k.y+k.h+10:k.y-10,'EDIT PAD',()=>openSheet(k),below)}}
   else if(a.t==='resize')save()};
 stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
 
 function addKey(x,y){const s=DEFAULT_SIZE;
   const k={id:'k'+Date.now().toString(36),x:clamp(x-s/2,0,stage.clientWidth-s),y:clamp(y-s/2,0,stage.clientHeight-s),
-    w:s,h:s,shape:'circle',timbre:'piano',color:'#ffffff',notes:[48],vm:'auto',vs:50,vl:80};   // C3
+    w:s,h:s,shape:'circle',timbre:'piano',color:'#ffffff',notes:[],label:'',vm:'auto',vs:50,vl:80};   // 音程・表示名ともに未設定で生成
   keys.push(k);mk(k);select(k.id);save();hint()}
 
 /* ===== 削除(ID基準で確実にクリーンアップ) ===== */
 function deleteKey(id){
-  active.forEach((a,pid)=>{if(a.ke&&a.ke.dataset.id===id){releaseKey(a);active.delete(pid)}else if(a.k&&a.k.id===id)active.delete(pid)});
+  active.forEach((a,pid)=>{if(a.ke&&a.ke.dataset.id===id){releaseKey(a);active.delete(pid)}else if(a.k&&a.k.id===id){stopVoices(a);active.delete(pid)}});
   const e=els.get(id);if(e)e.remove();els.delete(id);
   keys=keys.filter(k=>k.id!==id);
   if(sel===id)select(null);else updateBox();
@@ -527,15 +603,17 @@ function syncSheet(){
   $$('#shape button').forEach(b=>b.classList.toggle('on',b.dataset.v===sk.shape));
   $('#timbreName').textContent=TIMBRES[sk.timbre].name;
   $$('#sw button').forEach(b=>b.classList.toggle('on',b.dataset.c===sk.color));$('#cc').value=sk.color;
-  $('#chips').textContent=[...sk.notes].sort((a,b)=>a-b).map(nn).join('  ');
+  const ch=$('#chips'),has=sk.notes.length>0;ch.classList.toggle('empty',!has);
+  ch.textContent=has?[...sk.notes].sort((a,b)=>a-b).map(nn).join('  '):'UNSET — SELECT PITCH BELOW';
+  $('#prev').disabled=!has;
   $$('#pk [data-m]').forEach(d=>d.classList.toggle('sel',sk.notes.includes(+d.dataset.m)));
   $$('#vm button').forEach(b=>b.classList.toggle('on',b.dataset.v===sk.vm));
   const fx=sk.vm==='fixed';$('#vlab').textContent=fx?'LEVEL':'SENSITIVITY';
   $('#vs').value=fx?sk.vl:sk.vs;$('#vout').textContent=$('#vs').value;$('#vhint').textContent=VH[sk.vm]}
 const apply=()=>{place(sk);updateBox();save();syncSheet()};
 function resetDel(){clearTimeout(armTimer);del.classList.remove('armed');del.textContent='DELETE PAD'}
-function openSheet(k){sk=k;resetDel();$('#sheet').hidden=false;syncSheet();
-  $('#piano').scrollLeft=Math.max(0,$(`#pk [data-m="${Math.min(...k.notes)}"]`).offsetLeft-70)}
+function openSheet(k){sk=k;resetDel();$('#sheet').hidden=false;$('#lab').value=k.label||'';syncSheet();
+  const m0=k.notes.length?Math.min(...k.notes):48;$('#piano').scrollLeft=Math.max(0,$(`#pk [data-m="${m0}"]`).offsetLeft-70)}
 function closeSheet(){$('#sheet').hidden=true;$('#picker').hidden=true;sk=null;resetDel()}
 $('#done').onclick=closeSheet;
 $('#shape').onclick=e=>{const b=e.target.closest('button');if(!b)return;sk.shape=b.dataset.v;
@@ -543,10 +621,15 @@ $('#shape').onclick=e=>{const b=e.target.closest('button');if(!b)return;sk.shape
 $('#sw').onclick=e=>{const b=e.target.closest('button');if(b){sk.color=b.dataset.c;apply()}};
 $('#cc').oninput=e=>{sk.color=e.target.value;apply()};
 $('#pk').onclick=e=>{const d=e.target.closest('[data-m]');if(!d)return;const m=+d.dataset.m,i=sk.notes.indexOf(m);
-  if(i>=0){if(sk.notes.length>1)sk.notes.splice(i,1)}
-  else{sk.notes.push(m);initAudio();const v=TIMBRES[sk.timbre].start(m,.7);setTimeout(()=>v.release(),700)}
+  if(i>=0)sk.notes.splice(i,1);                              // 全部外せば未設定に戻る
+  else{sk.notes.push(m);audition([m],.7,700)}
   apply()};
-$('#clr').onclick=()=>{sk.notes=[48];apply()};
+/* 試聴: 設定画面で選択中の音程(和音含む)を鳴らす。未設定なら何もしない */
+function audition(notes,vel,ms){if(!notes.length)return;initAudio();const T=TIMBRES[sk.timbre]||TIMBRES.piano;
+  const vs=notes.map(m=>T.start(m,vel));setTimeout(()=>vs.forEach(v=>v.release()),ms)}
+$('#prev').onclick=()=>{if(sk&&sk.notes.length)audition(sk.notes,sk.vm==='fixed'?clamp(sk.vl/100,.05,1):.75,1400)};
+$('#lab').oninput=e=>{if(sk){sk.label=e.target.value;place(sk);save()}};
+$('#clr').onclick=()=>{sk.notes=[];apply()};
 $('#pl').onclick=()=>$('#piano').scrollBy({left:-7*WW,behavior:'smooth'});
 $('#pr').onclick=()=>$('#piano').scrollBy({left:7*WW,behavior:'smooth'});
 $('#vm').onclick=e=>{const b=e.target.closest('button');if(b){sk.vm=b.dataset.v;apply()}};
@@ -568,7 +651,15 @@ $('#pback').onclick=()=>$('#picker').hidden=true;
 /* ===== 起動 ===== */
 ensureCtx();keys.forEach(mk);setMode('play');loadRecorded();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch{}
-['pointerdown','pointerup','touchend','click'].forEach(ev=>addEventListener(ev,()=>{if(ac&&ac.state!=='running')ac.resume()},{passive:true,capture:true}));  // iOSのオーディオ解除
+['pointerdown','touchstart','pointerup','touchend','click'].forEach(ev=>addEventListener(ev,()=>{
+  wake();if(ev==='pointerup'||ev==='touchend'||ev==='click')reqMotion()},{passive:true,capture:true}));   // 毎タッチで復帰+初回許可
+function releaseAll(){active.forEach(a=>{if(a.timer)clearTimeout(a.timer);if(a.t==='play')releaseKey(a);else stopVoices(a)});active.clear()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll();else wake()});
+addEventListener('pageshow',()=>wake());
+addEventListener('pagehide',releaseAll);
+const land=matchMedia('screen and (orientation:landscape) and (max-height:600px)');
+land.addEventListener&&land.addEventListener('change',()=>{if(land.matches){releaseAll();hidePop()}});   // 横向き: 発音停止(案内はCSSオーバーレイ)
+try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('portrait').catch(()=>{})}catch{}
 addEventListener('online',()=>loadRecorded());
 addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('gesturestart',e=>e.preventDefault());

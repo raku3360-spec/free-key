@@ -65,6 +65,15 @@ body[data-mode=edit] .edge{stroke-dasharray:2 5}
 .key.on .n{background:#000}
 .ring{position:absolute;inset:0;border-radius:inherit;border:1px solid rgba(255,255,255,.8);pointer-events:none;animation:rg .9s ease-out forwards}
 @keyframes rg{to{transform:scale(1.5);opacity:0}}
+/* シェイク鍵盤: 波形アイコン / ミュート時は減光+斜線 */
+.key .sk{display:none;position:absolute;left:50%;top:50%;width:28px;height:14px;margin:-7px 0 0 -14px;fill:none;stroke:var(--c);stroke-width:1.2;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+.key.shake .sk{display:block}
+.key.shake .n{display:none}
+.key.on .sk{stroke:#000}
+.key.shake::before{border-style:dotted}
+.key.muted{opacity:.5}
+.key.muted .sk{opacity:.45}
+.key.muted::after{content:"";position:absolute;left:20%;right:20%;top:50%;height:1px;background:var(--c);transform:rotate(-35deg);pointer-events:none}
 #bbox{position:absolute;z-index:20;border:1px dashed var(--ac);pointer-events:none}
 #bbox .h{position:absolute;width:9px;height:9px;margin:-4.5px;background:#000;border:1px solid #fff;pointer-events:auto;touch-action:none}
 #bbox .h::after{content:"";position:absolute;inset:-18px}
@@ -109,7 +118,11 @@ h3{margin:0 0 14px;font-size:9px;font-weight:400;color:var(--dim);letter-spacing
 #pk .w.sel{background:#fff;color:#000}#pk .b.sel{background:#fff}
 .vrow{display:flex;align-items:center;gap:14px;margin-top:16px}
 .vrow label{font:9px var(--mono);letter-spacing:.25em;color:var(--dim);width:92px}
-.vrow output{font:12px var(--mono);width:40px;text-align:right}
+.vrow output{font:12px var(--mono);width:60px;text-align:right}
+#vtest{position:relative;height:96px;margin-top:16px;border:1px dashed rgba(255,255,255,.35);border-radius:4px;display:grid;place-items:center;
+  touch-action:none;font:10px var(--mono);letter-spacing:.2em;color:var(--dim);text-align:center;padding:0 12px}
+#vfill{position:absolute;left:0;bottom:0;height:3px;width:0;background:#fff}
+#vmark{position:absolute;top:0;bottom:0;width:1px;background:var(--ac)}
 input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:44px;background:transparent;touch-action:pan-y}
 input[type=range]::-webkit-slider-runnable-track{height:1px;background:rgba(255,255,255,.5)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-11px;border-radius:50%;background:#000;border:1px solid #fff}
@@ -151,6 +164,7 @@ html{-webkit-text-size-adjust:100%}
 <div id="sheet" class="sh" hidden>
   <header><h2>EDIT PAD</h2><button id="done" class="pri">DONE</button></header>
   <div class="body">
+    <section><h3>TYPE</h3><div class="seg" id="type"><button data-v="key">KEY</button><button data-v="shake">SHAKE</button></div></section>
     <section><h3>SHAPE</h3><div class="seg" id="shape"><button data-v="circle">CIRCLE</button><button data-v="rect">RECT</button></div></section>
     <section><h3>SOUND</h3><button class="row" id="timbreBtn"><span id="timbreName"></span><span>›</span></button></section>
     <section><h3>COLOR</h3><div id="sw"></div></section>
@@ -162,8 +176,9 @@ html{-webkit-text-size-adjust:100%}
     </section>
     <section><h3>VELOCITY</h3>
       <div class="seg" id="vm"><button data-v="touch">DYNAMIC</button><button data-v="fixed">FIXED</button></div>
-      <div class="vrow"><label id="vlab">SENSITIVITY</label><input type="range" id="vs" min="0" max="100"><output id="vout"></output></div>
+      <div class="vrow"><label id="vlab">BOUNDARY</label><input type="range" id="vs" min="0" max="100"><output id="vout"></output></div>
       <div class="vh" id="vhint"></div>
+      <div id="vtest"><i id="vfill"></i><i id="vmark"></i><span id="vres">TAP HERE TO TEST</span></div>
     </section>
     <section><button class="danger" id="del">DELETE PAD</button></section>
   </div>
@@ -218,7 +233,7 @@ function pianoWorker(){
 (()=>{'use strict';
 /* ===== 調整用の定数 ===== */
 const CSS_PX_PER_CM=160/2.54, KEY_CM=1.5, DEFAULT_SIZE=Math.round(CSS_PX_PER_CM*KEY_CM);
-const MIN_SIZE=56, VEL_WAIT=24, DEFAULT_VEL=.65, MODE_HOLD_MS=700, PLACE_HOLD_MS=500, STORE='freekeys.v1';
+const MIN_SIZE=56, VEL_WAIT=20, DEFAULT_VEL=.65, MODE_HOLD_MS=700, PLACE_HOLD_MS=500, STORE='freekeys.v1';
 const SR=24000, PIANO_KEY='piano-v1';                    // サンプル仕様を変えたら PIANO_KEY を更新
 const ROOTS=[];for(let m=21;m<=108;m+=3)ROOTS.push(m);   // 3半音おきに録音(=生成)し、±1半音をピッチシフト
 const PRESETS=['#ffffff','#ff6b6b','#ffb347','#ffe066','#5eead4','#8fd0ff','#a78bfa','#f9a8d4'];
@@ -228,6 +243,14 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const vib=n=>{try{navigator.vibrate&&navigator.vibrate(n)}catch{}};
 const NS='http://www.w3.org/2000/svg';
+
+/* ===== シェイク鍵盤の調整用定数(加速度は m/s², 重力除去後の大きさ) ===== */
+const SHAKE_TRIG=8;      // この値を超えたら「振り」開始
+const SHAKE_REARM=3.5;   // この値を下回るまで次の振りを受け付けない(多重発音防止)
+const SHAKE_WIN=40;      // 開始からピークを拾う時間(ms)
+const SHAKE_CD=160;      // 最短の再発音間隔(ms)
+const SHAKE_LO=8,SHAKE_HI=40;   // 強さスコア0〜1に正規化する加速度レンジ
+const SHAKE_HOLD=1800;   // 発音を保持する時間(ms)→その後リリース
 
 /* ===== 音色レジストリ ===== */
 const TIMBRES={piano:{name:'Piano',desc:'SALAMANDER GRAND · SAMPLED',start:(m,v)=>pianoStart(m,v)}};
@@ -326,6 +349,7 @@ function ir(sec,fn){const sr=ac.sampleRate,n=sr*sec|0,b=ac.createBuffer(2,n,sr);
 function ensureCtx(){                                        // 起動時に生成(suspended)→デコードを先行
   if(ac)return;const AC=window.AudioContext||window.webkitAudioContext;
   try{ac=new AC({latencyHint:'interactive',sampleRate:REC.CTX_RATE})}catch{ac=new AC({latencyHint:'interactive'})}
+  ac.onstatechange=()=>{if(ac&&ac.state==='running')ever=1;updateInfo()};
   const comp=ac.createDynamicsCompressor();comp.threshold.value=-12;comp.ratio.value=3;comp.attack.value=.006;comp.release.value=.25;
   bus=ac.createGain();bus.gain.value=.9;bus.connect(comp);comp.connect(ac.destination);
   const room=ac.createConvolver();room.buffer=ir(2.4,(t,u,lp)=>{const r=lp();return r*Math.pow(1-u,3)*Math.min(1,t/.012)});
@@ -336,19 +360,37 @@ function ensureCtx(){                                        // 起動時に生�
   noiseBuf=ac.createBuffer(1,ac.sampleRate*.08|0,ac.sampleRate);
   const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
 /* iOS: 消音スイッチ対策(無音<audio>をメディアチャネルで再生)+中断(suspended/interrupted)からの復帰 */
-function silentWav(){const n=800,b=new Uint8Array(44+n*2),dv=new DataView(b.buffer),w=(o,t)=>[...t].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+function silentWav(){                                  // 1秒の無音(±1LSBのディザ入り: 完全な0だと最適化されメディア扱いにならない場合がある)
+  const n=8000,b=new Uint8Array(44+n*2),dv=new DataView(b.buffer),w=(o,t)=>[...t].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
   w(0,'RIFF');dv.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);
   dv.setUint32(24,8000,true);dv.setUint32(28,16000,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);w(36,'data');dv.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++)dv.setInt16(44+i*2,(Math.random()*3|0)-1,true);
   let t='';for(let i=0;i<b.length;i++)t+=String.fromCharCode(b[i]);return 'data:audio/wav;base64,'+btoa(t)}
-let sil=null;
+let sil=null,ever=0,lastRebuild=0;
+/* iOS16.4+: Web Audio を「再生」カテゴリにして消音スイッチを無視させる。AudioContext生成前・復帰時に毎回設定 */
+const setSession=()=>{try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}};
 function mkSil(){sil=document.createElement('audio');sil.src=silentWav();sil.loop=true;sil.preload='auto';
-  sil.setAttribute('playsinline','');sil.setAttribute('webkit-playsinline','');sil.style.display='none';document.body.appendChild(sil)}
-async function wake(){
-  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}   // iOS16.4+: 消音モードでも再生
+  sil.setAttribute('playsinline','');sil.setAttribute('webkit-playsinline','');sil.setAttribute('x-webkit-airplay','deny');
+  sil.disableRemotePlayback=true;sil.style.display='none';document.body.appendChild(sil)}
+/* iOSが戻り時に AudioContext を resume できなくなる既知の不具合への最終手段: コンテキストを作り直す
+   (録音サンプルの AudioBuffer は再利用。PeriodicWave は文脈依存なので破棄) */
+function rebuildCtx(){releaseAll();waves.clear();const o=ac;ac=null;
+  try{o&&o.close&&o.close()}catch{}
+  lastRebuild=performance.now();ensureCtx()}
+const within=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(r,ms))]);
+/* g=true: ユーザー操作(pointerup/touchend/click)内。この時だけ作り直し・確実な resume が可能 */
+async function wake(g){
+  setSession();
   if(!sil)mkSil();
-  if(sil.paused)sil.play().catch(()=>{});                                         // 旧iOS向け: <audio>でメディアチャネル化
-  if(ac&&ac.state!=='running'){try{await ac.resume()}catch{}}}
-function initAudio(){ensureCtx();wake()}
+  if(sil.paused)sil.play().catch(()=>{});               // 中断で止まった無音<audio>を再開(操作内でのみ成功)
+  if(!ac)ensureCtx();
+  if(ac.state==='closed'){if(!g)return;rebuildCtx()}     // 作り直すのは「closed」の時だけ(通常は既存のコンテキストを使い続ける)
+  if(ac.state==='running')return;
+  try{await within(ac.resume(),600)}catch{}              // suspended / interrupted から復帰
+  if(g&&ac&&ac.state!=='running'&&ac.state!=='closed'){  // 応答しない場合: 一度 suspend してから resume
+    try{await within(ac.suspend(),300);await within(ac.resume(),600)}catch{}}
+  updateInfo()}
+function initAudio(){ensureCtx();wake(false)}
 
 /* 強さ→レイヤー選択/クロスフェード、音量、明るさ(ローパス+高域シェルフ)、打鍵の柔らかさ */
 function recStart(m,vel){
@@ -413,70 +455,39 @@ function synthStart(m,vel){
 /* 録音サンプル → モデルサンプル → シンセ の順で最初に使えるものを鳴らす */
 const pianoStart=(m,v)=>recStart(m,v)||modelStart(m,v)||synthStart(m,v);
 
-/* ===== ベロシティ推定(5段階) =====
-   iPhone(Haptic Touch機)は force が常に0のため、GarageBandと同様「打鍵の衝撃」を主軸にする。
-   ①筆圧(取れる端末のみ) ②加速度センサーの衝撃(ハイパス後のピーク) ③接触面積の立ち上がり速度 ④接触面積
-   → 取れたソースの重み付き平均 s(0〜1) → 感度ゲインで閾値を移動 → 5段階にスナップ */
-const LEVELS=[.12,.34,.56,.78,1];                      // 5段階のベロシティ(発音側の音量/レイヤー/フィルターはこの値で決まる)
-const vst={fs:new Set(),smin:1e9,smax:0,hist:[],gmax:.12};
-const mo={on:false,tried:false,state:'idle',lp:null,floor:.15,hi:1.5,last:0,buf:[]};
-const touchQ=[];
-const levelOf=vl=>clamp(Math.round((vl??80)/20)-1,0,4);   // FIXEDのLEVEL(20〜100)→段階
-function reqMotion(){                                  // ユーザー操作(pointerup/touchend/click)内で呼ぶ
-  if(mo.tried||typeof DeviceMotionEvent==='undefined')return;
-  const D=DeviceMotionEvent;
-  if(typeof D.requestPermission==='function'){mo.tried=true;mo.state='asking';
-    D.requestPermission().then(r=>{mo.state=r;if(r==='granted')startMotion()}).catch(()=>{mo.tried=false;mo.state='idle'})}
-  else{mo.tried=true;startMotion()}}
-function startMotion(){if(mo.on)return;mo.on=true;mo.state='granted';addEventListener('devicemotion',onMotion)}
-function onMotion(ev){
-  const a=ev.acceleration,g=ev.accelerationIncludingGravity,z=a&&a.z!=null?a.z:(g&&g.z!=null?g.z:null);
-  if(z==null)return;
-  if(mo.lp==null)mo.lp=z;
-  mo.lp+=(z-mo.lp)*.35;const hp=Math.abs(z-mo.lp);       // ハイパス: 重力・ゆっくりした持ち替えを除き、打鍵の衝撃だけ残す
-  const t=performance.now();mo.last=t;mo.buf.push([t,hp]);
-  while(mo.buf.length&&t-mo.buf[0][0]>400)mo.buf.shift();
-  if(hp<mo.floor*3+.2)mo.floor+=(hp-mo.floor)*.03}       // 静止ノイズ床
-function motionVel(t0){
-  if(!mo.on||performance.now()-mo.last>300)return null;
-  let pk=0;for(const[t,v]of mo.buf)if(t>=t0-60&&v>pk)pk=v; // 画面が反応する少し前(衝撃)〜待機終了まで
-  const ex=pk-mo.floor*1.5;
-  mo.hi=Math.max(ex,mo.hi*.985,.6);                       // 自分の強打を基準に自動キャリブレーション
-  return clamp(ex/mo.hi,0,1)}
-function areaVel(s){
+/* ===== ベロシティ(2パターン: WEAK / STRONG) =====
+   DYNAMIC: 「指の接地面積(小さいほど強い)」と「接地面積の増加速度(大きいほど強い)」だけで判定。
+   強さスコア(0〜1) >= パッドのBOUNDARY → STRONG、未満 → WEAK。 FIXED: 常にWEAKまたは常にSTRONG。 */
+const LEVELS=[.22,1];                                  // [WEAK, STRONG] のベロシティ(発音側の音量/レイヤー/フィルターはこの値で決まる)
+const vst={smin:1e9,smax:0,hist:[],gmax:.12};          // 接地面積の適応レンジ / 増加速度の基準値
+const touchQ=[];                                       // touchstart/touchmove の接地半径の推移(直近8本)
+const snap=e=>({pointerType:e.pointerType,width:e.width,height:e.height,clientX:e.clientX,clientY:e.clientY});
+function areaVel(s){                                   // 接地面積 → 0〜1(大きいほど1。強さへの反転は strength() で行う)
   if(!(s>1.5))return null;const h=vst;
   if(s<h.smin)h.smin=s;else h.smin+=(s-h.smin)*.02;
   if(s>h.smax)h.smax=s;else h.smax-=(h.smax-s)*.02;
   h.hist.push(s);if(h.hist.length>4)h.hist.shift();
-  if(h.hist.length<3)return null;
-  const span=Math.max(h.smax-h.smin,h.smax*.3),sm=s*.7+h.hist.reduce((a,b)=>a+b,0)/h.hist.length*.3;
-  return clamp((sm-h.smin)/span,0,1)}
-function forceVel(f){
-  if(!(f>0))return null;
-  if(f<1)vst.fs.add(Math.round(f*100));
-  return vst.fs.size<3?null:clamp(f,0,1)}
-function speedVel(g){
+  if(h.smax-h.smin<h.smax*.1)return .5;                // まだ幅が学習できていない間は中立
+  const sm=s*.7+h.hist.reduce((a,b)=>a+b,0)/h.hist.length*.3;   // 移動平均でノイズを抑える
+  return clamp((sm-h.smin)/Math.max(h.smax-h.smin,h.smax*.3),0,1)}
+function speedVel(g){                                  // 接地半径の増加速度(px/ms) → 0〜1
   if(!(g>0))return null;
   vst.gmax=Math.max(g,vst.gmax*.97,.12);return clamp(g/vst.gmax,0,1)}
-function nearTouch(p,t0){let best=null,bd=60;
+function nearTouch(p,t0){let best=null,bd=60;           // pointerdown に対応する touch を座標と時刻で探す
   for(const q of touchQ){const d=Math.hypot(q.x-p.clientX,q.y-p.clientY)+Math.abs(q.t-t0)*.2;if(d<bd){bd=d;best=q}}return best}
-function sensorStatus(){
-  return 'SENSORS · MOTION '+(mo.on?'ON':mo.state==='denied'?'DENIED (ALLOW IN SETTINGS)':mo.state==='asking'?'WAITING':'OFF')+' · PRESSURE '+(vst.fs.size>=3?'ON':'N/A')}
-function estVel(e,k,x){
-  if(k.vm==='fixed'){const i=levelOf(k.vl);estVel.lv=i;estVel.src='';return LEVELS[i]}
-  x=x||{};const q=x.tq,src=[],tag=[];
-  if(e.pointerType!=='mouse'){
-    const add=(n,v,w)=>{if(v!=null){src.push([v,w]);tag.push(n)}};
-    add('PRESSURE',forceVel(q&&q.f>0?q.f:e.pressure),1.2);
-    add('MOTION',motionVel(x.t||performance.now()),.6);
-    add('SPEED',speedVel(q&&q.tl-q.t>=4?(q.rm-q.r)/(q.tl-q.t):null),.3);
-    add('AREA',areaVel(q?q.rm:((e.width||0)+(e.height||0))/2),.25)}
-  let sw=0,sv=0;for(const[v,w]of src){sw+=w;sv+=v*w}
-  estVel.src=tag.join('+');
-  if(!sw){estVel.lv=2;return LEVELS[2]}                  // センサー無し → 中間(3/5)固定
-  const gain=.6+(k.vs??50)/45;                           // 感度: 閾値を中心(0.5)から広げる/狭める(0.6〜2.8)
-  const i=Math.floor(clamp(.5+(sv/sw-.5)*gain,0,.9999)*5);
-  estVel.lv=i;return LEVELS[i]}
+function strength(e,q){                                // 強さスコア: 小さい接地面積(.6) + 大きい増加速度(.4)。取れなければ null
+  if(e.pointerType==='mouse')return null;
+  const parts=[],a=areaVel(q?q.rm:((e.width||0)+(e.height||0))/2),g=speedVel(q&&q.tl-q.t>=4?(q.rm-q.r)/(q.tl-q.t):null);
+  if(a!=null)parts.push(['AREA',1-a,.6]);   // 接地面積は小さいほど強い(反転)if(g!=null)parts.push(['SPEED',g,.4]);
+  if(!parts.length)return null;
+  let sw=0,sv=0;for(const[,v,w]of parts){sw+=w;sv+=v*w}
+  return{v:sv/sw,tag:parts.map(x=>x[0]).join('+')}}
+function estVel(e,k,x){                                // 戻り値: LEVELS の値。estVel.lv(0/1) / .score / .src に詳細
+  estVel.score=null;estVel.src='';
+  if(k.vm==='fixed'){estVel.lv=k.vl>=50?1:0;return LEVELS[estVel.lv]}
+  const r=strength(e,x&&x.tq);
+  if(!r){estVel.lv=1;return LEVELS[1]}                 // 接地情報なし → STRONG固定(ばらつかない)
+  estVel.score=r.v;estVel.src=r.tag;estVel.lv=r.v>=(k.vt??50)/100?1:0;return LEVELS[estVel.lv]}
 
 /* ===== データ ===== */
 let keys=[];try{keys=JSON.parse(localStorage.getItem(STORE))||[]}catch{}
@@ -486,7 +497,10 @@ let mode='play',sel=null,flash='';const active=new Map(),els=new Map();
 const stage=$('#stage'),pop=$('#pop'),bbox=$('#bbox'),web=$('#web'),lines=new Map();
 
 function updateInfo(){const[st,tx]=pianoStatus(),i=$('#info');i.dataset.s=st;
-  i.textContent=flash||(st!=='ready'?tx:mode==='edit'?'EDIT · DRAG TO MOVE / HANDLES TO RESIZE':tx)}
+  const paused=ever&&ac&&ac.state!=='running'&&!document.hidden;
+  i.textContent=flash||(paused?'AUDIO '+ac.state.toUpperCase()+' · TAP TO RESUME':st!=='ready'?tx:mode==='edit'?'EDIT · DRAG TO MOVE / HANDLES TO RESIZE':tx)}
+
+let nt;function notify(t,ms=1200){flash=t;updateInfo();clearTimeout(nt);nt=setTimeout(()=>{flash='';updateInfo()},ms)}
 
 /* ===== 星座(コンステレーション)ライン: 最小全域木で全パッドをつなぐ ===== */
 function drawWeb(){
@@ -504,10 +518,12 @@ function drawWeb(){
 function refreshLit(){lines.forEach(l=>l.classList.toggle('lit',(els.get(l._a)?._n>0)||(els.get(l._b)?._n>0)))}
 
 /* ===== 描画 ===== */
-function mk(k){if(!Array.isArray(k.notes))k.notes=[];if(typeof k.label!=='string')k.label='';k.vm=k.vm==='fixed'?'fixed':'touch';k.vs=clamp(Math.round((k.vs??50)/25)*25,0,100);k.vl=(levelOf(k.vl)+1)*20;
-  const e=document.createElement('div');e.dataset.id=k.id;e._n=0;e.innerHTML='<div class="g"></div><i class="n"></i><div class="lbl"></div>';
+function mk(k){if(!Array.isArray(k.notes))k.notes=[];if(typeof k.label!=='string')k.label='';k.vm=k.vm==='fixed'?'fixed':'touch';k.vt=clamp(+k.vt>=0?+k.vt:50,0,100);k.vl=(k.vl??100)>=70?100:0;delete k.vs;
+  k.type=k.type==='shake'?'shake':'key';k.mute=!!k.mute;      // 未指定は通常鍵盤(後方互換)
+  const e=document.createElement('div');e.dataset.id=k.id;e._n=0;
+  e.innerHTML='<div class="g"></div><i class="n"></i><svg class="sk" viewBox="0 0 24 12"><path d="M1 6L5 1L9 11L13 1L17 11L21 6L23 6"/></svg><div class="lbl"></div>';
   stage.appendChild(e);els.set(k.id,e);place(k)}
-function place(k){const e=els.get(k.id);if(!e)return;e.className='key '+k.shape+(e._n>0?' on':'')+(k.notes.length?'':' unset');
+function place(k){const e=els.get(k.id);if(!e)return;e.className='key '+k.shape+(k.type==='shake'?' shake':'')+(k.type==='shake'&&k.mute?' muted':'')+(e._n>0?' on':'')+(k.notes.length?'':' unset');
   Object.assign(e.style,{left:k.x+'px',top:k.y+'px',width:k.w+'px',height:k.h+'px'});
   e.style.setProperty('--c',k.color);e.lastChild.textContent=k.label;drawWeb()}
 function hint(){const h=$('#hint');h.hidden=keys.length>0;
@@ -538,33 +554,85 @@ mb.addEventListener('pointerdown',e=>{mb.setPointerCapture(e.pointerId);mb.class
 
 /* ===== 演奏 ===== */
 function press(ke,e){const k=get(ke.dataset.id);if(!k||!k.notes.length)return;
-  const t0=performance.now(),pe={pointerType:e.pointerType,pressure:e.pressure,width:e.width,height:e.height,clientX:e.clientX,clientY:e.clientY};
+  const t0=performance.now(),pe=snap(e);
   ke.setPointerCapture(e.pointerId);ke._n++;ke.classList.add('on');
   const r=document.createElement('i');r.className='ring';r.onanimationend=()=>r.remove();ke.appendChild(r);
   const a={t:'play',ke,voices:[],dead:0};active.set(e.pointerId,a);refreshLit();
-  setTimeout(()=>{                                       // 衝撃(加速度)・接触面積・forceが揃うのを VEL_WAIT ms 待つ
+  setTimeout(()=>{                                       // 接地面積の増加(touchmove)を拾うため VEL_WAIT ms 待つ
     if(a.voices===null)return;
     const v=estVel(pe,k,{t:t0,tq:nearTouch(pe,t0)}),T=TIMBRES[k.timbre]||TIMBRES.piano;
     a.voices=k.notes.map(m=>T.start(m,v));
     if(a.dead)a.voices.forEach(x=>x.release());
-    flash='VEL '+(estVel.lv+1)+'/5'+(estVel.src?' · '+estVel.src:k.vm!=='fixed'?' · NO SENSOR':'');updateInfo();clearTimeout(press._t);press._t=setTimeout(()=>{flash='';updateInfo()},900)},VEL_WAIT)}
+    flash='VEL '+(estVel.lv?'STRONG':'WEAK')+(estVel.src?' · '+estVel.src:k.vm!=='fixed'?' · NO AREA DATA':'');updateInfo();clearTimeout(press._t);press._t=setTimeout(()=>{flash='';updateInfo()},900)},VEL_WAIT)}
 function stopVoices(a){if(a.voices){a.voices.forEach(v=>v.release());a.voices=null}}
 function releaseKey(a){a.dead=1;if(--a.ke._n<=0){a.ke._n=0;a.ke.classList.remove('on')}(a.voices||[]).forEach(v=>v.release());refreshLit()}
+
+/* ===== シェイク鍵盤(DeviceMotion) ===== */
+const mo={on:false,busy:false,state:'idle',seen:false,g:null,armed:true,pend:null,peak:0,last:0};
+const ringFx=ke=>{if(!ke)return;const r=document.createElement('i');r.className='ring';r.onanimationend=()=>r.remove();ke.appendChild(r)};
+function pulse(ke){if(!ke)return;ke._n++;ke.classList.add('on');ringFx(ke);refreshLit();
+  setTimeout(()=>{if(--ke._n<=0){ke._n=0;ke.classList.remove('on')}refreshLit()},220)}
+function toggleMute(k){k.mute=!k.mute;place(k);save();vib(k.mute?[12,50,12]:18);ringFx(els.get(k.id));
+  notify(k.mute?'SHAKE MUTE ON':'SHAKE MUTE OFF')}
+const shakeVel=(k,sc)=>k.vm==='fixed'?LEVELS[k.vl>=50?1:0]:LEVELS[sc>=(k.vt??50)/100?1:0];
+const motionText=()=>({idle:'TAP TO ENABLE MOTION SENSOR',on:'SHAKE THE PHONE TO TEST',denied:'MOTION DENIED · ALLOW IN SETTINGS',none:'NO MOTION SENSOR FOUND'})[mo.state]||'';
+function motionUI(){if(sk&&!$('#sheet').hidden&&sk.type==='shake')$('#vres').textContent=motionText()}
+/* iOS: requestPermission はユーザー操作内で同期的に呼ぶ必要がある(await より前に呼ぶこと) */
+async function ensureMotion(force){
+  if(mo.on||mo.busy)return;
+  if(!window.DeviceMotionEvent){mo.state='none';motionUI();return}
+  if(mo.state==='denied'&&!force)return;
+  const D=window.DeviceMotionEvent;
+  if(typeof D.requestPermission==='function'){
+    mo.busy=true;let r='error';try{r=await D.requestPermission()}catch{}mo.busy=false;
+    if(r==='denied'){mo.state='denied';notify('MOTION DENIED · ALLOW IN SETTINGS',2500);motionUI();return}
+    if(r!=='granted'){motionUI();return}}                 // 操作外などで失敗 → 次の操作で再試行
+  addEventListener('devicemotion',onMotion);mo.on=true;mo.state='on';motionUI();
+  setTimeout(()=>{if(!mo.seen){mo.state='none';motionUI()}},2000)}
+function onMotion(e){
+  const A=e.acceleration,G=e.accelerationIncludingGravity;let m=0;
+  if(A&&A.x!=null)m=Math.hypot(A.x,A.y,A.z);
+  else if(G&&G.x!=null){                                  // 重力除去済みが無い端末: ローパスで重力を推定して引く
+    if(!mo.g)mo.g=[G.x,G.y,G.z];
+    mo.g[0]+=(G.x-mo.g[0])*.15;mo.g[1]+=(G.y-mo.g[1])*.15;mo.g[2]+=(G.z-mo.g[2])*.15;
+    m=Math.hypot(G.x-mo.g[0],G.y-mo.g[1],G.z-mo.g[2])}
+  else return;
+  mo.seen=true;if(mo.state!=='on'){mo.state='on';motionUI()}
+  const t=performance.now();
+  if(mo.pend){if(m>mo.peak)mo.peak=m;return}             // ピーク収集中
+  if(!mo.armed){if(m<SHAKE_REARM&&t-mo.last>SHAKE_CD)mo.armed=true;return}   // 静まるまで次を受けない
+  if(m>=SHAKE_TRIG){mo.armed=false;mo.peak=m;
+    mo.pend=setTimeout(()=>{mo.pend=null;mo.last=performance.now();fireShake(mo.peak)},SHAKE_WIN)}}
+function fireShake(peak){
+  const sc=clamp((peak-SHAKE_LO)/(SHAKE_HI-SHAKE_LO),0,1);
+  if(!$('#sheet').hidden){                                // 設定画面: テスト枠に表示+試聴
+    if(sk&&sk.type==='shake'){const v=shakeVel(sk,sc);
+      $('#vres').textContent=(v>=LEVELS[1]?'STRONG':'WEAK')+' · '+Math.round(sc*100);$('#vfill').style.width=sc*100+'%';audition(sk.notes,v,900)}
+    return}
+  if(mode!=='play'||document.hidden)return;
+  initAudio();let last=null;
+  keys.forEach(k=>{if(k.type!=='shake'||k.mute||!k.notes.length)return;
+    const el=els.get(k.id);if(!el)return;
+    const v=shakeVel(k,sc),T=TIMBRES[k.timbre]||TIMBRES.piano,vs=k.notes.map(m=>T.start(m,v));
+    setTimeout(()=>vs.forEach(x=>x.release()),SHAKE_HOLD);pulse(el);last=v});
+  if(last!=null)notify('SHAKE '+(last>=LEVELS[1]?'STRONG':'WEAK')+' · '+Math.round(sc*100),700)}
 
 /* ===== ポインタ処理 ===== */
 /* 画面回転の擬似ロック用: 横向き時は #rt を回転させるので、ポインタ座標を「縦画面上のローカル座標」に直す */
 const rot={m:0,W:0,H:0};let probe=null;
 const P=e=>{const X=e.clientX,Y=e.clientY;return rot.m===90?[rot.H-Y,X]:rot.m===-90?[Y,rot.W-X]:[X,Y]};
 const rad=c=>((c.radiusX||c.webkitRadiusX||0)+(c.radiusY||c.webkitRadiusY||0))/2;
-stage.addEventListener('touchstart',e=>{const t=performance.now();
-  for(const c of e.changedTouches){const r=rad(c);touchQ.push({id:c.identifier,t,x:c.clientX,y:c.clientY,f:c.force||0,r,rm:r,tl:t})}
-  while(touchQ.length>8)touchQ.shift()},{passive:true});
-stage.addEventListener('touchmove',e=>{const t=performance.now();
+document.addEventListener('touchstart',e=>{const t=performance.now();       // 設定画面のテスト枠でも使うため document で監視
+  for(const c of e.changedTouches){const r=rad(c);touchQ.push({id:c.identifier,t,x:c.clientX,y:c.clientY,r,rm:r,tl:t})}
+  while(touchQ.length>8)touchQ.shift()},{passive:true,capture:true});
+document.addEventListener('touchmove',e=>{const t=performance.now();
   for(const c of e.changedTouches){let q=null;for(let i=touchQ.length-1;i>=0;i--)if(touchQ[i].id===c.identifier){q=touchQ[i];break}
-    if(!q||t-q.t>60)continue;const r=rad(c);q.f=Math.max(q.f,c.force||0);if(r>q.rm)q.rm=r;q.tl=t}},{passive:true});
+    if(!q||t-q.t>60)continue;const r=rad(c);if(r>q.rm)q.rm=r;q.tl=t}},{passive:true,capture:true});
 stage.addEventListener('pointerdown',e=>{
   const ke=e.target.closest('.key');
-  if(mode==='play'){if(ke){initAudio();press(ke,e)}return}
+  if(mode==='play'){if(ke){const k=get(ke.dataset.id);
+      if(k&&k.type==='shake'){toggleMute(k);return}          // シェイク鍵盤: タップ=ミュートON/OFF(発音しない)
+      initAudio();press(ke,e)}return}
   const h=e.target.closest('.h');
   if(h){const k=get(sel);if(!k)return;h.setPointerCapture(e.pointerId);hidePop();
     const[px,py]=P(e);active.set(e.pointerId,{t:'resize',sx:px,sy:py,hx:+h.dataset.dx,hy:+h.dataset.dy,o:{...k}});return}
@@ -572,7 +640,7 @@ stage.addEventListener('pointerdown',e=>{
   hidePop();
   if(ke){const k=get(ke.dataset.id);select(k.id);ke.setPointerCapture(e.pointerId);
     const[px,py]=P(e),a={t:'move',k,sx:px,sy:py,ox:k.x,oy:k.y,moved:0,voices:null};
-    if(k.notes.length){initAudio();const v=estVel(e,k),T=TIMBRES[k.timbre]||TIMBRES.piano;
+    if(k.notes.length&&k.type!=='shake'){initAudio();const v=estVel(e,k),T=TIMBRES[k.timbre]||TIMBRES.piano;
       a.voices=k.notes.map(m=>T.start(m,v))}                 // 編集モードでもタップで発音(未設定なら無音)
     active.set(e.pointerId,a);return}
   select(null);const[lx,ly]=P(e),x=lx-stage.offsetLeft-stage.clientLeft,y=ly-stage.offsetTop-stage.clientTop;
@@ -600,7 +668,7 @@ stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',e
 
 function addKey(x,y){const s=DEFAULT_SIZE;
   const k={id:'k'+Date.now().toString(36),x:clamp(x-s/2,0,stage.clientWidth-s),y:clamp(y-s/2,0,stage.clientHeight-s),
-    w:s,h:s,shape:'circle',timbre:'piano',color:'#ffffff',notes:[],label:'',vm:'touch',vs:50,vl:80};   // 音程・表示名ともに未設定で生成
+    w:s,h:s,shape:'circle',timbre:'piano',color:'#ffffff',notes:[],label:'',vm:'touch',vt:50,vl:100,type:'key',mute:false};   // 音程・表示名ともに未設定で生成
   keys.push(k);mk(k);select(k.id);save();hint()}
 
 /* ===== 削除(ID基準で確実にクリーンアップ) ===== */
@@ -621,8 +689,11 @@ let sk=null,armTimer;const WW=46,del=$('#del');
   pk.style.width=wi*WW+'px';
   const sw=$('#sw');PRESETS.forEach(c=>{const b=document.createElement('button');b.dataset.c=c;b.style.setProperty('--c',c);sw.appendChild(b)});
   sw.insertAdjacentHTML('beforeend','<label><input type="color" id="cc"></label>')})();
-const VH={touch:'TAP STRENGTH IN 5 LEVELS · SENSITIVITY SHIFTS THE THRESHOLDS (HIGH = EASIER TO REACH SOFT / LOUD)',fixed:'ALWAYS THE SAME ONE OF 5 LEVELS'};
+const SH={touch:'HARDER SHAKE = STRONG · ABOVE THE BOUNDARY = STRONG, BELOW = WEAK · SHAKE THE PHONE TO TEST · TAP THE PAD IN PLAY MODE TO MUTE / UNMUTE',fixed:'ALWAYS WEAK OR ALWAYS STRONG · TAP THE PAD IN PLAY MODE TO MUTE / UNMUTE'};
+const VH={touch:'SMALLER CONTACT AREA + FASTER AREA GROWTH = STRONG · ABOVE THE BOUNDARY = STRONG, BELOW = WEAK · TRY IT IN THE BOX BELOW',fixed:'ALWAYS WEAK OR ALWAYS STRONG'};
 function syncSheet(){
+  const shk=sk.type==='shake';
+  $$('#type button').forEach(b=>b.classList.toggle('on',b.dataset.v===sk.type));
   $$('#shape button').forEach(b=>b.classList.toggle('on',b.dataset.v===sk.shape));
   $('#timbreName').textContent=TIMBRES[sk.timbre].name;
   $$('#sw button').forEach(b=>b.classList.toggle('on',b.dataset.c===sk.color));$('#cc').value=sk.color;
@@ -631,17 +702,20 @@ function syncSheet(){
   $('#prev').disabled=!has;
   $$('#pk [data-m]').forEach(d=>d.classList.toggle('sel',sk.notes.includes(+d.dataset.m)));
   $$('#vm button').forEach(b=>b.classList.toggle('on',b.dataset.v===sk.vm));
-  const fx=sk.vm==='fixed';$('#vlab').textContent=fx?'LEVEL':'SENSITIVITY';
-  const vs=$('#vs');            // 5段階: FIXED=LEVEL 1〜5(20刻み) / DYNAMIC=SENSITIVITY 1〜5(25刻み)
-  if(fx){vs.min=20;vs.max=100;vs.step=20;vs.value=(levelOf(sk.vl)+1)*20}else{vs.min=0;vs.max=100;vs.step=25;vs.value=Math.round(sk.vs/25)*25}
-  $('#vout').textContent=vShow();$('#vhint').textContent=VH[sk.vm]+(fx?'':'\n'+sensorStatus())}
-const vShow=()=>sk.vm==='fixed'?(levelOf(sk.vl)+1)+'/5':(Math.round(sk.vs/25)+1)+'/5';
+  const fx=sk.vm==='fixed',vs=$('#vs');$('#vlab').textContent=fx?'LEVEL':'BOUNDARY';
+  if(fx){vs.min=0;vs.max=100;vs.step=100;vs.value=sk.vl}else{vs.min=0;vs.max=100;vs.step=5;vs.value=sk.vt}   // FIXED: WEAK/STRONGの2択
+  $('#vout').textContent=vShow();$('#vhint').textContent=(shk?SH:VH)[sk.vm];$('#vtest').hidden=fx;$('#vmark').style.left=sk.vt+'%';
+  $('#vres').textContent=shk?motionText():'TAP HERE TO TEST'}
+const vShow=()=>sk.vm==='fixed'?(sk.vl>=50?'STRONG':'WEAK'):String(sk.vt);
 const apply=()=>{place(sk);updateBox();save();syncSheet()};
 function resetDel(){clearTimeout(armTimer);del.classList.remove('armed');del.textContent='DELETE PAD'}
 function openSheet(k){sk=k;resetDel();$('#sheet').hidden=false;$('#lab').value=k.label||'';syncSheet();
   const m0=k.notes.length?Math.min(...k.notes):48;$('#piano').scrollLeft=Math.max(0,$(`#pk [data-m="${m0}"]`).offsetLeft-70)}
 function closeSheet(){$('#sheet').hidden=true;$('#picker').hidden=true;sk=null;resetDel()}
 $('#done').onclick=closeSheet;
+$('#type').onclick=e=>{const b=e.target.closest('button');if(!b)return;sk.type=b.dataset.v;
+  if(sk.type==='shake')ensureMotion(true);                   // ボタン操作内で権限を要求(iOS)
+  apply()};
 $('#shape').onclick=e=>{const b=e.target.closest('button');if(!b)return;sk.shape=b.dataset.v;
   if(sk.shape==='circle')sk.w=sk.h=Math.min(sk.w,sk.h);apply()};
 $('#sw').onclick=e=>{const b=e.target.closest('button');if(b){sk.color=b.dataset.c;apply()}};
@@ -653,13 +727,19 @@ $('#pk').onclick=e=>{const d=e.target.closest('[data-m]');if(!d)return;const m=+
 /* 試聴: 設定画面で選択中の音程(和音含む)を鳴らす。未設定なら何もしない */
 function audition(notes,vel,ms){if(!notes.length)return;initAudio();const T=TIMBRES[sk.timbre]||TIMBRES.piano;
   const vs=notes.map(m=>T.start(m,vel));setTimeout(()=>vs.forEach(v=>v.release()),ms)}
-$('#prev').onclick=()=>{if(sk&&sk.notes.length)audition(sk.notes,sk.vm==='fixed'?clamp(sk.vl/100,.05,1):.75,1400)};
+$('#prev').onclick=()=>{if(sk&&sk.notes.length)audition(sk.notes,sk.vm==='fixed'?LEVELS[sk.vl>=50?1:0]:LEVELS[1],1400)};
+/* BOUNDARYテスト枠: 実際に叩いて、強さスコアと判定(WEAK/STRONG)を確認しながら境界を調整する */
+$('#vtest').addEventListener('pointerdown',e=>{if(!sk||sk.type==='shake')return;initAudio();const pe=snap(e),t0=performance.now();
+  setTimeout(()=>{if(!sk)return;const v=estVel(pe,sk,{tq:nearTouch(pe,t0)}),sc=estVel.score;
+    $('#vres').textContent=(estVel.lv?'STRONG':'WEAK')+' · '+(sc==null?'NO AREA DATA':Math.round(sc*100));
+    $('#vfill').style.width=(sc==null?0:sc*100)+'%';audition(sk.notes,v,600)},VEL_WAIT)});
+$('#vtest').addEventListener('click',()=>{if(sk&&sk.type==='shake')ensureMotion(true)});   // シェイク: タップでセンサー許可を再要求
 $('#lab').oninput=e=>{if(sk){sk.label=e.target.value;place(sk);save()}};
 $('#clr').onclick=()=>{sk.notes=[];apply()};
 $('#pl').onclick=()=>$('#piano').scrollBy({left:-7*WW,behavior:'smooth'});
 $('#pr').onclick=()=>$('#piano').scrollBy({left:7*WW,behavior:'smooth'});
 $('#vm').onclick=e=>{const b=e.target.closest('button');if(b){sk.vm=b.dataset.v;apply()}};
-$('#vs').oninput=e=>{const v=+e.target.value;if(sk.vm==='fixed')sk.vl=v;else sk.vs=v;$('#vout').textContent=vShow();save()};
+$('#vs').oninput=e=>{const v=+e.target.value;if(sk.vm==='fixed')sk.vl=v;else{sk.vt=v;$('#vmark').style.left=v+'%'}$('#vout').textContent=vShow();save()};
 /* 削除: confirm()はiOSのホーム画面アプリ等で無効化されるため使わず、2段階タップで確定 */
 del.onclick=()=>{
   if(!sk)return;
@@ -678,10 +758,13 @@ $('#pback').onclick=()=>$('#picker').hidden=true;
 ensureCtx();keys.forEach(mk);setMode('play');loadRecorded();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch{}
 ['pointerdown','touchstart','pointerup','touchend','click'].forEach(ev=>addEventListener(ev,()=>{
-  wake();if(ev==='pointerup'||ev==='touchend'||ev==='click'){reqMotion();if(!lockPortrait.d){lockPortrait.d=1;lockPortrait()}}},{passive:true,capture:true}));   // 毎タッチで復帰+初回許可
+  const g=ev==='pointerup'||ev==='touchend'||ev==='click';wake(g);
+  if(g){if(!lockPortrait.d){lockPortrait.d=1;lockPortrait()}
+    if(!mo.on&&keys.some(k=>k.type==='shake'))ensureMotion(false)}},{passive:true,capture:true}));   // 毎タッチで復帰+初回許可
 function releaseAll(){active.forEach(a=>{if(a.timer)clearTimeout(a.timer);if(a.t==='play')releaseKey(a);else stopVoices(a)});active.clear()}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll();else wake()});
-addEventListener('pageshow',()=>{wake();fitRot()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll();else{wake(false);fitRot();updateInfo()}});
+addEventListener('pageshow',()=>{wake(false);fitRot();updateInfo()});
+addEventListener('focus',()=>{wake(false);updateInfo()});
 addEventListener('pagehide',releaseAll);
 /* 画面回転: ①可能ならOSにロック要求(Android等) ②不可(iOS Safari/PWA)なら横向き時に #rt を逆回転して縦画面と同じ配置を維持 */
 function lockPortrait(){try{const o=screen.orientation;o&&o.lock&&o.lock('portrait').catch(()=>{})}catch{}}

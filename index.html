@@ -65,7 +65,8 @@ body[data-mode=edit] .edge{stroke-dasharray:2 5}
 .key.dot .lbl{bottom:auto;top:calc(50% + 14px)}
 .key.dot.on .lbl{color:color-mix(in srgb,var(--c) 80%,transparent)}
 .key.dot.muted::after{left:50%;right:auto;width:20px;margin-left:-10px}
-.key.dot.sel .n,.key.dot.msel .n{background:var(--ac);box-shadow:0 0 8px var(--ac)}
+.key.dot.msel::before{display:block;inset:auto;left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:0;background:transparent;border:1px dashed var(--ac)}
+#bbox.dotbox .h{display:none}
 .key.dot.msel{outline:none}
 .key .n{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:var(--c)}
 .key .g{position:absolute;inset:0;border-radius:inherit;opacity:0;pointer-events:none;
@@ -79,8 +80,6 @@ body[data-mode=edit] .edge{stroke-dasharray:2 5}
 @keyframes rg{to{transform:scale(1.5);opacity:0}}
 /* シェイク鍵盤: 波形アイコン / ミュート時は減光+斜線 */
 .key .sk{display:none;position:absolute;left:50%;top:50%;width:28px;height:14px;margin:-7px 0 0 -14px;fill:none;stroke:var(--c);stroke-width:1.2;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
-.key.shake .sk{display:block}
-.key.shake .n{display:none}
 .key.on .sk{stroke:#000}
 .key.shake::before{border-style:dotted}
 .key.muted{opacity:.5}
@@ -545,7 +544,7 @@ function refreshLit(){lines.forEach(l=>l.classList.toggle('lit',(els.get(l._a)?.
 function mk(k){if(!['circle','rect','dot'].includes(k.shape))k.shape='circle';if(!Array.isArray(k.notes))k.notes=[];if(typeof k.label!=='string')k.label='';k.vm=k.vm==='fixed'?'fixed':'touch';k.vt=clamp(+k.vt>=0?+k.vt:50,0,100);k.vl=(k.vl??100)>=70?100:0;delete k.vs;
   k.type=k.type==='shake'?'shake':'key';k.mute=!!k.mute;      // 未指定は通常鍵盤(後方互換)
   const e=document.createElement('div');e.dataset.id=k.id;e._n=0;
-  e.innerHTML='<div class="g"></div><i class="n"></i><svg class="sk" viewBox="0 0 24 12"><path d="M2 6H22M2 6L6 3M2 6L6 9M22 6L18 3M22 6L18 9"/></svg><div class="lbl"></div>';
+  e.innerHTML='<div class="g"></div><i class="n"></i><div class="lbl"></div>';
   stage.appendChild(e);els.set(k.id,e);place(k)}
 function place(k,nw){const e=els.get(k.id);if(!e)return;e.className='key '+k.shape+(k.type==='shake'?' shake':'')+(k.type==='shake'&&k.mute?' muted':'')+(e._n>0?' on':'')+(k.notes.length?'':' unset')+(multi.includes(k.id)?' msel':'')+(sel===k.id?' sel':'');
   Object.assign(e.style,{left:k.x+'px',top:k.y+'px',width:k.w+'px',height:k.h+'px'});
@@ -553,7 +552,10 @@ function place(k,nw){const e=els.get(k.id);if(!e)return;e.className='key '+k.sha
 function hint(){const h=$('#hint');h.hidden=keys.length>0;
   h.textContent=mode==='edit'?'TAP ANYWHERE\nTO ADD A PAD\n\nHOLD + DRAG\nTO SELECT':'HOLD PLAY BUTTON\nTO ENTER EDIT MODE'}
 function updateBox(){const k=sel&&mode==='edit'?get(sel):null;els.forEach((e,id)=>e.classList.toggle('sel',id===sel));
-  if(!k||k.shape==='dot'){bbox.hidden=true;return}               // DOTはサイズ変更枠なし
+  if(!k){bbox.hidden=true;return}
+  bbox.classList.toggle('dotbox',k.shape==='dot');
+  if(k.shape==='dot'){const z=26,cx=k.x+k.w/2,cy=k.y+k.h/2;      // DOT: 点サイズの四角枠のみ(ハンドルなし)
+    bbox.hidden=false;Object.assign(bbox.style,{left:cx-z/2+'px',top:cy-z/2+'px',width:z+'px',height:z+'px'});return}
   bbox.hidden=false;Object.assign(bbox.style,{left:k.x-2+'px',top:k.y-2+'px',width:k.w+4+'px',height:k.h+4+'px'});
   bbox.classList.toggle('circ',k.shape!=='rect');bbox.classList.toggle('tiny',Math.min(k.w,k.h)<140)}
 (()=>{for(const dy of[-1,0,1])for(const dx of[-1,0,1]){if(!dx&&!dy)continue;

@@ -164,7 +164,7 @@ html{-webkit-text-size-adjust:100%}
 <div id="sheet" class="sh" hidden>
   <header><h2>EDIT PAD</h2><button id="done" class="pri">DONE</button></header>
   <div class="body">
-    <section><h3>TYPE</h3><div class="seg" id="type"><button data-v="key">KEY</button><button data-v="shake">SHAKE</button></div></section>
+    <section><h3>TYPE</h3><div class="seg" id="type"><button data-v="key">KEY</button><button data-v="shake">TILT</button></div></section>
     <section><h3>SHAPE</h3><div class="seg" id="shape"><button data-v="circle">CIRCLE</button><button data-v="rect">RECT</button></div></section>
     <section><h3>SOUND</h3><button class="row" id="timbreBtn"><span id="timbreName"></span><span>›</span></button></section>
     <section><h3>COLOR</h3><div id="sw"></div></section>
@@ -244,13 +244,17 @@ const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const vib=n=>{try{navigator.vibrate&&navigator.vibrate(n)}catch{}};
 const NS='http://www.w3.org/2000/svg';
 
-/* ===== シェイク鍵盤の調整用定数(加速度は m/s², 重力除去後の大きさ) ===== */
-const SHAKE_TRIG=8;      // この値を超えたら「振り」開始
-const SHAKE_REARM=3.5;   // この値を下回るまで次の振りを受け付けない(多重発音防止)
-const SHAKE_WIN=40;      // 開始からピークを拾う時間(ms)
-const SHAKE_CD=160;      // 最短の再発音間隔(ms)
-const SHAKE_LO=8,SHAKE_HI=40;   // 強さスコア0〜1に正規化する加速度レンジ
-const SHAKE_HOLD=1800;   // 発音を保持する時間(ms)→その後リリース
+/* ===== TILT(シェイク)鍵盤の調整用定数: 左右ロール角速度 [deg/s] ===== */
+const TILT_TRIG=120;       // 発音しきい値: これを超える角速度で初回発音
+const TILT_RETRIG=300;     // 再発音しきい値: 持続中にこれを超えたら鳴っている音をリリースして鳴らし直す
+const TILT_REARM=80;       // この角速度を下回るまで次の(再)発音を受け付けない(多重発音防止)
+const TILT_SUSTAIN=25;     // 持続維持の最低角速度: これ以上で変化している間は音を保つ
+const TILT_STOP_MS=250;    // 維持しきい値を下回り続けてからリリースするまでの猶予(ms)
+const TILT_CD=100;         // 最短の(再)発音間隔(ms)
+const TILT_WIN=30;         // 発音判定後に最大角速度を拾う時間(ms, 0で即時発音)
+const TILT_LO=120,TILT_HI=600;   // 強さスコア0〜1に正規化する角速度レンジ(BOUNDARYと比較)
+const TILT_RATE_SCALE=1;   // rotationRate の単位補正(端末がrad/sなら 57.3)
+const TILT_GIMBAL=80;      // DeviceOrientation 代替時: |beta| がこれを超えるとgammaが不安定なので無視
 
 /* ===== 音色レジストリ ===== */
 const TIMBRES={piano:{name:'Piano',desc:'SALAMANDER GRAND · SAMPLED',start:(m,v)=>pianoStart(m,v)}};
@@ -521,7 +525,7 @@ function refreshLit(){lines.forEach(l=>l.classList.toggle('lit',(els.get(l._a)?.
 function mk(k){if(!Array.isArray(k.notes))k.notes=[];if(typeof k.label!=='string')k.label='';k.vm=k.vm==='fixed'?'fixed':'touch';k.vt=clamp(+k.vt>=0?+k.vt:50,0,100);k.vl=(k.vl??100)>=70?100:0;delete k.vs;
   k.type=k.type==='shake'?'shake':'key';k.mute=!!k.mute;      // 未指定は通常鍵盤(後方互換)
   const e=document.createElement('div');e.dataset.id=k.id;e._n=0;
-  e.innerHTML='<div class="g"></div><i class="n"></i><svg class="sk" viewBox="0 0 24 12"><path d="M1 6L5 1L9 11L13 1L17 11L21 6L23 6"/></svg><div class="lbl"></div>';
+  e.innerHTML='<div class="g"></div><i class="n"></i><svg class="sk" viewBox="0 0 24 12"><path d="M2 6H22M2 6L6 3M2 6L6 9M22 6L18 3M22 6L18 9"/></svg><div class="lbl"></div>';
   stage.appendChild(e);els.set(k.id,e);place(k)}
 function place(k){const e=els.get(k.id);if(!e)return;e.className='key '+k.shape+(k.type==='shake'?' shake':'')+(k.type==='shake'&&k.mute?' muted':'')+(e._n>0?' on':'')+(k.notes.length?'':' unset');
   Object.assign(e.style,{left:k.x+'px',top:k.y+'px',width:k.w+'px',height:k.h+'px'});
@@ -544,7 +548,7 @@ const hidePop=()=>{pop.hidden=true;pop._fn=null};
 pop.addEventListener('click',()=>{const f=pop._fn;hidePop();f&&f()});
 
 /* ===== モード切替(長押し) ===== */
-function setMode(m){mode=m;document.body.dataset.mode=m;
+function setMode(m){mode=m;document.body.dataset.mode=m;releaseTilt();
   active.forEach(a=>{if(a.t==='play')releaseKey(a);else stopVoices(a)});active.clear();
   hidePop();select(null);$('#modeName').textContent=m==='edit'?'EDIT':'PLAY';updateInfo();hint()}
 const mb=$('#mode');let mt;
@@ -567,55 +571,78 @@ function press(ke,e){const k=get(ke.dataset.id);if(!k||!k.notes.length)return;
 function stopVoices(a){if(a.voices){a.voices.forEach(v=>v.release());a.voices=null}}
 function releaseKey(a){a.dead=1;if(--a.ke._n<=0){a.ke._n=0;a.ke.classList.remove('on')}(a.voices||[]).forEach(v=>v.release());refreshLit()}
 
-/* ===== シェイク鍵盤(DeviceMotion) ===== */
-const mo={on:false,busy:false,state:'idle',seen:false,g:null,armed:true,pend:null,peak:0,last:0};
+/* ===== TILT鍵盤(左右ロールの角速度) =====
+   端末を縦に持ち、左右に傾ける回転(DeviceMotion rotationRate.gamma / 横画面時はbeta)だけを見る。
+   ピッチ(前後の傾き)・平行移動の加速度には反応しない。rotationRate が無い端末は DeviceOrientation の gamma 差分で代替 */
+const mo={on:false,busy:false,state:'idle',seen:false,rr:false,ws:0,pend:null,peak:0,po:null};
+const tilt={v:[],armed:true,last:0,hold:0,iv:0};
 const ringFx=ke=>{if(!ke)return;const r=document.createElement('i');r.className='ring';r.onanimationend=()=>r.remove();ke.appendChild(r)};
-function pulse(ke){if(!ke)return;ke._n++;ke.classList.add('on');ringFx(ke);refreshLit();
-  setTimeout(()=>{if(--ke._n<=0){ke._n=0;ke.classList.remove('on')}refreshLit()},220)}
-function toggleMute(k){k.mute=!k.mute;place(k);save();vib(k.mute?[12,50,12]:18);ringFx(els.get(k.id));
-  notify(k.mute?'SHAKE MUTE ON':'SHAKE MUTE OFF')}
+function toggleMute(k){k.mute=!k.mute;if(k.mute)releaseTilt(k.id);place(k);save();vib(k.mute?[12,50,12]:18);ringFx(els.get(k.id));
+  notify(k.mute?'TILT MUTE ON':'TILT MUTE OFF')}
 const shakeVel=(k,sc)=>k.vm==='fixed'?LEVELS[k.vl>=50?1:0]:LEVELS[sc>=(k.vt??50)/100?1:0];
-const motionText=()=>({idle:'TAP TO ENABLE MOTION SENSOR',on:'SHAKE THE PHONE TO TEST',denied:'MOTION DENIED · ALLOW IN SETTINGS',none:'NO MOTION SENSOR FOUND'})[mo.state]||'';
+const motionText=()=>({idle:'TAP TO ENABLE MOTION SENSOR',on:'TILT THE PHONE LEFT / RIGHT TO TEST',denied:'MOTION DENIED · ALLOW IN SETTINGS',none:'NO MOTION SENSOR FOUND'})[mo.state]||'';
 function motionUI(){if(sk&&!$('#sheet').hidden&&sk.type==='shake')$('#vres').textContent=motionText()}
-/* iOS: requestPermission はユーザー操作内で同期的に呼ぶ必要がある(await より前に呼ぶこと) */
+/* iOS: requestPermission はユーザー操作内で同期的に呼ぶ(await より前に全て呼び出す) */
 async function ensureMotion(force){
   if(mo.on||mo.busy)return;
-  if(!window.DeviceMotionEvent){mo.state='none';motionUI();return}
+  if(!window.DeviceMotionEvent&&!window.DeviceOrientationEvent){mo.state='none';motionUI();return}
   if(mo.state==='denied'&&!force)return;
-  const D=window.DeviceMotionEvent;
-  if(typeof D.requestPermission==='function'){
-    mo.busy=true;let r='error';try{r=await D.requestPermission()}catch{}mo.busy=false;
-    if(r==='denied'){mo.state='denied';notify('MOTION DENIED · ALLOW IN SETTINGS',2500);motionUI();return}
-    if(r!=='granted'){motionUI();return}}                 // 操作外などで失敗 → 次の操作で再試行
-  addEventListener('devicemotion',onMotion);mo.on=true;mo.state='on';motionUI();
+  const reqs=[];
+  for(const D of[window.DeviceMotionEvent,window.DeviceOrientationEvent])
+    if(D&&typeof D.requestPermission==='function')reqs.push(D.requestPermission().catch(()=>'error'));
+  if(reqs.length){
+    mo.busy=true;const rs=await Promise.all(reqs);mo.busy=false;
+    if(!rs.includes('granted')){
+      if(rs.includes('denied')){mo.state='denied';notify('MOTION DENIED · ALLOW IN SETTINGS',2500)}
+      motionUI();return}}                                 // 操作外などで失敗 → 次の操作で再試行
+  addEventListener('devicemotion',onMotion);addEventListener('deviceorientation',onOrient);
+  mo.on=true;mo.state='on';motionUI();
   setTimeout(()=>{if(!mo.seen){mo.state='none';motionUI()}},2000)}
-function onMotion(e){
-  const A=e.acceleration,G=e.accelerationIncludingGravity;let m=0;
-  if(A&&A.x!=null)m=Math.hypot(A.x,A.y,A.z);
-  else if(G&&G.x!=null){                                  // 重力除去済みが無い端末: ローパスで重力を推定して引く
-    if(!mo.g)mo.g=[G.x,G.y,G.z];
-    mo.g[0]+=(G.x-mo.g[0])*.15;mo.g[1]+=(G.y-mo.g[1])*.15;mo.g[2]+=(G.z-mo.g[2])*.15;
-    m=Math.hypot(G.x-mo.g[0],G.y-mo.g[1],G.z-mo.g[2])}
-  else return;
-  mo.seen=true;if(mo.state!=='on'){mo.state='on';motionUI()}
-  const t=performance.now();
-  if(mo.pend){if(m>mo.peak)mo.peak=m;return}             // ピーク収集中
-  if(!mo.armed){if(m<SHAKE_REARM&&t-mo.last>SHAKE_CD)mo.armed=true;return}   // 静まるまで次を受けない
-  if(m>=SHAKE_TRIG){mo.armed=false;mo.peak=m;
-    mo.pend=setTimeout(()=>{mo.pend=null;mo.last=performance.now();fireShake(mo.peak)},SHAKE_WIN)}}
-function fireShake(peak){
-  const sc=clamp((peak-SHAKE_LO)/(SHAKE_HI-SHAKE_LO),0,1);
-  if(!$('#sheet').hidden){                                // 設定画面: テスト枠に表示+試聴
-    if(sk&&sk.type==='shake'){const v=shakeVel(sk,sc);
-      $('#vres').textContent=(v>=LEVELS[1]?'STRONG':'WEAK')+' · '+Math.round(sc*100);$('#vfill').style.width=sc*100+'%';audition(sk.notes,v,900)}
-    return}
-  if(mode!=='play'||document.hidden)return;
-  initAudio();let last=null;
-  keys.forEach(k=>{if(k.type!=='shake'||k.mute||!k.notes.length)return;
-    const el=els.get(k.id);if(!el)return;
-    const v=shakeVel(k,sc),T=TIMBRES[k.timbre]||TIMBRES.piano,vs=k.notes.map(m=>T.start(m,v));
-    setTimeout(()=>vs.forEach(x=>x.release()),SHAKE_HOLD);pulse(el);last=v});
-  if(last!=null)notify('SHAKE '+(last>=LEVELS[1]?'STRONG':'WEAK')+' · '+Math.round(sc*100),700)}
+const tiltAxis=()=>rot.m?'beta':'gamma';                 // 縦持ち: 端末のy軸まわり(gamma) / 横画面表示: x軸まわり(beta)
+function onMotion(e){const r=e.rotationRate,v=r&&r[tiltAxis()];
+  if(v==null||!isFinite(v))return;
+  mo.rr=true;tiltRate(Math.abs(v)*TILT_RATE_SCALE)}
+function onOrient(e){if(mo.rr)return;                      // 代替: 角度の時間差分から角速度を求める
+  const port=!rot.m,a=port?e.gamma:e.beta;if(a==null)return;
+  if(port&&Math.abs(e.beta)>TILT_GIMBAL){mo.po=null;return}
+  const t=e.timeStamp||performance.now(),p=mo.po;mo.po={a,t};if(!p)return;
+  let d=a-p.a;if(port){if(Math.abs(d)>100)return}else d=((d+540)%360)-180;   // ±90°の折り返し/±180°の巻き戻りを除外
+  const dt=(t-p.t)/1000;if(dt<=0||dt>.2)return;
+  tiltRate(Math.abs(d/dt))}
+function tiltTargets(){
+  if(!$('#sheet').hidden)return sk&&sk.type==='shake'&&sk.notes.length&&els.get(sk.id)?[sk]:[];   // 設定画面: テスト対象は編集中のパッド
+  if(mode!=='play'||document.hidden)return[];
+  return keys.filter(k=>k.type==='shake'&&!k.mute&&k.notes.length&&els.get(k.id))}
+function tiltRate(w){
+  const t=performance.now();mo.ws+=(w-mo.ws)*.4;mo.seen=true;if(mo.state!=='on'){mo.state='on';motionUI()}
+  if(!tiltTargets().length){if(tilt.v.length)releaseTilt();tilt.armed=true;return}
+  if(mo.pend){if(w>mo.peak)mo.peak=w;return}               // ピーク収集中
+  if(!tilt.armed&&w<TILT_REARM)tilt.armed=true;
+  const cd=t-tilt.last>=TILT_CD;
+  if(tilt.v.length){                                        // 持続中
+    if(mo.ws>=TILT_SUSTAIN)tilt.hold=t;
+    if(w>=TILT_RETRIG&&tilt.armed&&cd)tiltBegin(w);          // リトリガー
+    else if(t-tilt.hold>TILT_STOP_MS)releaseTilt()}          // 動きが止まった → リリース
+  else if(w>=TILT_TRIG&&tilt.armed&&cd)tiltBegin(w)}        // 初回発音
+function tiltBegin(w){tilt.armed=false;tilt.hold=performance.now();
+  if(TILT_WIN<=0){tiltFire(w);return}
+  mo.peak=w;mo.pend=setTimeout(()=>{mo.pend=null;tiltFire(mo.peak)},TILT_WIN)}
+function tiltFire(peak){
+  const sc=clamp((peak-TILT_LO)/(TILT_HI-TILT_LO),0,1),tg=tiltTargets();
+  tilt.last=tilt.hold=performance.now();
+  releaseTilt();if(!tg.length)return;                       // 鳴っている音を先にリリース(再発音)
+  initAudio();let lv=0;
+  tg.forEach(k=>{const el=els.get(k.id),v=shakeVel(k,sc),T=TIMBRES[k.timbre]||TIMBRES.piano;
+    lv=v>=LEVELS[1]?1:0;el._n++;el.classList.add('on');ringFx(el);
+    tilt.v.push({k,el,vs:k.notes.map(m=>T.start(m,v))})});
+  refreshLit();
+  if(!tilt.iv)tilt.iv=setInterval(()=>{if(!mo.pend&&performance.now()-tilt.hold>TILT_STOP_MS+100)releaseTilt()},100);   // イベント途絶時の保険
+  if(!$('#sheet').hidden&&sk){$('#vres').textContent=(lv?'STRONG':'WEAK')+' · '+Math.round(sc*100);$('#vfill').style.width=sc*100+'%'}
+  else notify('TILT '+(lv?'STRONG':'WEAK')+' · '+Math.round(sc*100),700)}
+function releaseTilt(id){const keep=[];                    // id指定でそのパッドだけ、省略で全て
+  tilt.v.forEach(o=>{if(id&&o.k.id!==id){keep.push(o);return}
+    o.vs.forEach(x=>x.release());if(--o.el._n<=0){o.el._n=0;o.el.classList.remove('on')}});
+  tilt.v=keep;if(!keep.length&&tilt.iv){clearInterval(tilt.iv);tilt.iv=0}refreshLit()}
 
 /* ===== ポインタ処理 ===== */
 /* 画面回転の擬似ロック用: 横向き時は #rt を回転させるので、ポインタ座標を「縦画面上のローカル座標」に直す */
@@ -672,7 +699,7 @@ function addKey(x,y){const s=DEFAULT_SIZE;
   keys.push(k);mk(k);select(k.id);save();hint()}
 
 /* ===== 削除(ID基準で確実にクリーンアップ) ===== */
-function deleteKey(id){
+function deleteKey(id){releaseTilt(id);
   active.forEach((a,pid)=>{if(a.ke&&a.ke.dataset.id===id){releaseKey(a);active.delete(pid)}else if(a.k&&a.k.id===id){stopVoices(a);active.delete(pid)}});
   const e=els.get(id);if(e)e.remove();els.delete(id);
   keys=keys.filter(k=>k.id!==id);
@@ -689,7 +716,7 @@ let sk=null,armTimer;const WW=46,del=$('#del');
   pk.style.width=wi*WW+'px';
   const sw=$('#sw');PRESETS.forEach(c=>{const b=document.createElement('button');b.dataset.c=c;b.style.setProperty('--c',c);sw.appendChild(b)});
   sw.insertAdjacentHTML('beforeend','<label><input type="color" id="cc"></label>')})();
-const SH={touch:'HARDER SHAKE = STRONG · ABOVE THE BOUNDARY = STRONG, BELOW = WEAK · SHAKE THE PHONE TO TEST · TAP THE PAD IN PLAY MODE TO MUTE / UNMUTE',fixed:'ALWAYS WEAK OR ALWAYS STRONG · TAP THE PAD IN PLAY MODE TO MUTE / UNMUTE'};
+const SH={touch:'FASTER LEFT / RIGHT TILT = STRONG · ABOVE THE BOUNDARY = STRONG, BELOW = WEAK · HOLD THE PHONE UPRIGHT AND TILT IT SIDEWAYS TO TEST · SOUND SUSTAINS WHILE TILTING · TAP THE PAD IN PLAY MODE TO MUTE / UNMUTE',fixed:'ALWAYS WEAK OR ALWAYS STRONG · SOUND SUSTAINS WHILE TILTING · TAP THE PAD IN PLAY MODE TO MUTE / UNMUTE'};
 const VH={touch:'SMALLER CONTACT AREA + FASTER AREA GROWTH = STRONG · ABOVE THE BOUNDARY = STRONG, BELOW = WEAK · TRY IT IN THE BOX BELOW',fixed:'ALWAYS WEAK OR ALWAYS STRONG'};
 function syncSheet(){
   const shk=sk.type==='shake';
@@ -709,11 +736,11 @@ function syncSheet(){
 const vShow=()=>sk.vm==='fixed'?(sk.vl>=50?'STRONG':'WEAK'):String(sk.vt);
 const apply=()=>{place(sk);updateBox();save();syncSheet()};
 function resetDel(){clearTimeout(armTimer);del.classList.remove('armed');del.textContent='DELETE PAD'}
-function openSheet(k){sk=k;resetDel();$('#sheet').hidden=false;$('#lab').value=k.label||'';syncSheet();
+function openSheet(k){releaseTilt();sk=k;resetDel();$('#sheet').hidden=false;$('#lab').value=k.label||'';syncSheet();
   const m0=k.notes.length?Math.min(...k.notes):48;$('#piano').scrollLeft=Math.max(0,$(`#pk [data-m="${m0}"]`).offsetLeft-70)}
-function closeSheet(){$('#sheet').hidden=true;$('#picker').hidden=true;sk=null;resetDel()}
+function closeSheet(){releaseTilt();$('#sheet').hidden=true;$('#picker').hidden=true;sk=null;resetDel()}
 $('#done').onclick=closeSheet;
-$('#type').onclick=e=>{const b=e.target.closest('button');if(!b)return;sk.type=b.dataset.v;
+$('#type').onclick=e=>{const b=e.target.closest('button');if(!b)return;releaseTilt(sk.id);sk.type=b.dataset.v;
   if(sk.type==='shake')ensureMotion(true);                   // ボタン操作内で権限を要求(iOS)
   apply()};
 $('#shape').onclick=e=>{const b=e.target.closest('button');if(!b)return;sk.shape=b.dataset.v;
@@ -735,7 +762,7 @@ $('#vtest').addEventListener('pointerdown',e=>{if(!sk||sk.type==='shake')return;
     $('#vfill').style.width=(sc==null?0:sc*100)+'%';audition(sk.notes,v,600)},VEL_WAIT)});
 $('#vtest').addEventListener('click',()=>{if(sk&&sk.type==='shake')ensureMotion(true)});   // シェイク: タップでセンサー許可を再要求
 $('#lab').oninput=e=>{if(sk){sk.label=e.target.value;place(sk);save()}};
-$('#clr').onclick=()=>{sk.notes=[];apply()};
+$('#clr').onclick=()=>{releaseTilt(sk.id);sk.notes=[];apply()};
 $('#pl').onclick=()=>$('#piano').scrollBy({left:-7*WW,behavior:'smooth'});
 $('#pr').onclick=()=>$('#piano').scrollBy({left:7*WW,behavior:'smooth'});
 $('#vm').onclick=e=>{const b=e.target.closest('button');if(b){sk.vm=b.dataset.v;apply()}};
@@ -761,7 +788,7 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
   const g=ev==='pointerup'||ev==='touchend'||ev==='click';wake(g);
   if(g){if(!lockPortrait.d){lockPortrait.d=1;lockPortrait()}
     if(!mo.on&&keys.some(k=>k.type==='shake'))ensureMotion(false)}},{passive:true,capture:true}));   // 毎タッチで復帰+初回許可
-function releaseAll(){active.forEach(a=>{if(a.timer)clearTimeout(a.timer);if(a.t==='play')releaseKey(a);else stopVoices(a)});active.clear()}
+function releaseAll(){releaseTilt();active.forEach(a=>{if(a.timer)clearTimeout(a.timer);if(a.t==='play')releaseKey(a);else stopVoices(a)});active.clear()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll();else{wake(false);fitRot();updateInfo()}});
 addEventListener('pageshow',()=>{wake(false);fitRot();updateInfo()});
 addEventListener('focus',()=>{wake(false);updateInfo()});

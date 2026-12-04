@@ -191,14 +191,20 @@ h3.ov::after{content:" ●";color:var(--ac)}
 .cdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px}
 body[data-mode=edit] .edge:not(.lit){stroke:color-mix(in srgb,var(--lc,#fff) 75%,transparent)}
 body[data-mode=edit] .arr:not(.lit){fill:color-mix(in srgb,var(--lc,#fff) 85%,transparent)}
+#mode{pointer-events:none}
+body.rotd #bar>*{visibility:hidden}
+.key .lbl,#hint{transform:rotate(var(--cr,0deg))}
+#lov{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 10px);transform:translateX(-50%);z-index:300;padding:8px 16px;background:#000;border:1px solid var(--ln);border-radius:999px;font:400 10px var(--mono);letter-spacing:.18em;text-transform:uppercase;white-space:nowrap;pointer-events:none}
+#pop.cmp4 button{padding:11px 11px;font-size:9px;letter-spacing:.06em}
 </style>
 </head>
 <body data-mode="play">
+<div id="lov" hidden></div>
 <div id="rt">
 <div id="app">
   <div id="bar">
     <div><div id="title">FREE KEYS</div><div id="info"></div></div>
-    <button id="mode"><div class="fill"></div><i class="dot"></i><span id="modeName">PLAY</span><small>HOLD</small></button>
+    <div id="mode"><i class="dot"></i><span id="modeName">PLAY</span><small></small></div>
   </div>
   <div id="stage">
     <svg id="web" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -589,11 +595,10 @@ function conSet(c,on){if(!!cst.get(c.id)===on)return;
   if(on)cons.forEach(o=>{if(o!==c&&cOn(o.id)&&o.children.some(id=>c.children.includes(id)))conSet(o,false)});   // 同じchildを持つ発動中の星座はオフ(後から発動した方が残る)
   if(on)cst.set(c.id,1);else cst.delete(c.id);
   conSeq=conSeq.filter(x=>x!==c.id);if(on)conSeq.push(c.id);conRefresh(c)}
-function advance(mid){const list=consOfMother(mid);if(!list.length)return;   // 発音ごとに 通常→星座1→星座2→…→通常
-  let st=mstep.get(mid)||0;if(st>list.length)st=0;                 // 位置はmother自身が記憶(他の星座の重複ルールでオフになっても順番は崩れない)
-  if(st>0)conSet(list[st-1],false);
-  st=(st+1)%(list.length+1);mstep.set(mid,st);
-  if(st>0){conSet(list[st-1],true);fireParticles(list[st-1])}}
+function advance(mid){const list=consOfMother(mid);if(!list.length)return;   // 発音ごとに 星座1→星座2→…→通常
+  const cur=list.findIndex(c=>cOn(c.id));                          // 現在位置は「実際に発動中か」で判定(他のmotherに切り替えられていても、通常を挟まず自分の星座1へ)
+  list.forEach(c=>conSet(c,false));
+  const nx=cur+1;if(nx<list.length){conSet(list[nx],true);fireParticles(list[nx])}}
 function conReset(){cst.clear();mstep.clear();conSeq=[];keys.forEach(k=>place(k,1));refreshLit()}
 /* motherを押した時: 星座線に沿って粒子(+尾)がchildへ走る */
 function fireParticles(c){const m=get(c.mother);if(!m)return;
@@ -630,9 +635,11 @@ function hitKey(x,y,ex){for(let i=keys.length-1;i>=0;i--){const k=keys[i];if(k.i
   if(k.shape!=='rect'){const rx=k.w/2,ry=k.h/2,dx=(x-k.x-rx)/rx,dy=(y-k.y-ry)/ry;if(dx*dx+dy*dy>1)continue}
   return k}return null}
 
-function updateInfo(){const[st,tx]=pianoStatus(),i=$('#info');i.dataset.s=st;
+function updateInfo(){const[st,tx]=pianoStatus(),i=$('#info'),lv=$('#lov');i.dataset.s=st;
   const paused=ever&&ac&&ac.state!=='running'&&!document.hidden;
-  i.textContent=flash||(paused?'AUDIO '+ac.state.toUpperCase()+' · TAP TO RESUME':st!=='ready'?tx:mode==='edit'?'EDIT · TAP TO ADD · HOLD + DRAG TO SELECT':tx)}
+  const base=paused?'AUDIO '+ac.state.toUpperCase()+' · TAP TO RESUME':st!=='ready'?tx:'',m=flash||base;
+  i.textContent=m||(mode==='edit'?'EDIT · DOUBLE-TAP + DRAG: SELECT':tx);
+  lv.textContent=m;lv.hidden=!(rot.m&&mode==='play'&&m)}   // 横向き(回転表示)中は、読める向きの通知を画面上部に出す
 
 let nt;function notify(t,ms=1200){flash=t;updateInfo();clearTimeout(nt);nt=setTimeout(()=>{flash='';updateInfo()},ms)}
 
@@ -673,7 +680,7 @@ function place(k,nw){const e=els.get(k.id);if(!e)return;const f=E(k),ml=consOfMo
   e.style.setProperty('--c',f.color);{const ac=ml.find(c=>cOn(c.id));e.style.setProperty('--mc',ac?ac.color:'')}   // motherのリング色=発動中の星座の色
   e.querySelector('.lbl').textContent=k.name;/* .ringが末尾に追加されるためlastChildは使わない */if(!nw)drawWeb()}
 function hint(){const h=$('#hint');h.hidden=keys.length>0;
-  h.textContent=mode==='edit'?'TAP ANYWHERE\nTO ADD A PAD\n\nHOLD + DRAG\nTO SELECT':'HOLD PLAY BUTTON\nTO ENTER EDIT MODE'}
+  h.textContent=mode==='edit'?'TAP ANYWHERE\nTO ADD A PAD\n\nDOUBLE-TAP + DRAG\nTO SELECT\n\nHOLD TO PASTE\n\nROTATE TO LANDSCAPE\nTO PLAY':'ROTATE TO PORTRAIT\nTO EDIT PADS'}
 function updateBox(){const k=sel&&mode==='edit'?get(sel):null;els.forEach((e,id)=>e.classList.toggle('sel',id===sel));
   if(!k){bbox.hidden=true;return}
   bbox.classList.toggle('dotbox',k.shape==='dot');
@@ -694,7 +701,7 @@ const gb=ids=>{let l=1e9,t=1e9,r=-1e9,b=-1e9;ids.forEach(id=>{const k=get(id);if
 const blurAll=()=>{const a=document.activeElement;if(a&&a!==document.body&&a.blur)a.blur()};
 
 /* ===== ポップアップ ===== */
-function showPop(x,y,items,below,col){pop.textContent='';pop.style.flexDirection=col?'column':'row';pop.classList.toggle('cmp',items.length>2);
+function showPop(x,y,items,below,col){pop.textContent='';pop.style.flexDirection=col?'column':'row';pop.classList.toggle('cmp',items.length>2);pop.classList.toggle('cmp4',items.length>3);
   items.forEach(it=>{const b=document.createElement('button');b.textContent=it.t;b.className=(it.sub?'sub ':'')+(it.d?'dng':'');b._fn=it.fn;if(it.c)b.style.borderColor=it.c;pop.appendChild(b)});
   pop.hidden=false;const w=pop.offsetWidth,h=pop.offsetHeight,W=stage.clientWidth,H=stage.clientHeight;   // 上下左右とも画面内に収める
   pop.style.left=clamp(x,w/2+6,Math.max(w/2+6,W-w/2-6))+'px';
@@ -704,13 +711,12 @@ const hidePop=()=>{pop.hidden=true;pop.textContent=''};
 pop.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const f=b._fn;hidePop();f&&f()});
 
 /* ===== モード切替(長押し) ===== */
+let lastEmpty={t:0,x:0,y:0};
 function setMode(m){mode=m;document.body.dataset.mode=m;releaseTilt();blurAll();mq.hidden=true;
-  active.forEach(dropA);active.clear();conReset();drawWeb();
-  hidePop();select(null);$('#modeName').textContent=m==='edit'?'EDIT':'PLAY';updateInfo();hint()}
-const mb=$('#mode');let mt;
-mb.addEventListener('pointerdown',e=>{mb.setPointerCapture(e.pointerId);mb.classList.add('hold');
-  mt=setTimeout(()=>{mb.classList.remove('hold');setMode(mode==='play'?'edit':'play');vib(40)},MODE_HOLD_MS)});
-['pointerup','pointercancel'].forEach(ev=>mb.addEventListener(ev,()=>{clearTimeout(mt);mb.classList.remove('hold')}));
+  if(sk)closeSheet();                                  // 横向き(演奏)へ回したら設定画面は閉じる
+  active.forEach(dropA);active.clear();conReset();drawWeb();lastEmpty.t=0;
+  hidePop();select(null);$('#modeName').textContent=m==='edit'?'EDIT':'PLAY';
+  $('#mode small').textContent=m==='edit'?'LANDSCAPE = PLAY':'PORTRAIT = EDIT';updateInfo();hint()}
 
 /* ===== 演奏 ===== */
 function press(ke,e){const k0=get(ke.dataset.id);if(!k0)return;
@@ -847,8 +853,10 @@ stage.addEventListener('pointerdown',e=>{
       a.voices=k.notes.map(m=>T.start(m,v))}                 // 編集モードでもタップで発音(未設定なら無音)
     active.set(e.pointerId,a);return}
   select(null);const[lx,ly]=P(e),[x,y]=loc(e);
-  const a={t:'lp',sx:lx,sy:ly,x,y};                           // 短いタップ → ADD PAD / 長押し → 範囲選択へ移行
-  a.timer=setTimeout(()=>{a.t='marq';a.r=null;vib(20)},PLACE_HOLD_MS);
+  if(performance.now()-lastEmpty.t<DBL_MS&&Math.hypot(x-lastEmpty.x,y-lastEmpty.y)<60){   // 2回目のタッチ → そのままドラッグで範囲選択
+    lastEmpty.t=0;vib(20);active.set(e.pointerId,{t:'marq',sx:lx,sy:ly,x,y,r:null});return}
+  const a={t:'lp',sx:lx,sy:ly,x,y};                           // 短いタップ → ADD PAD / 長押し → PASTE
+  a.timer=setTimeout(()=>{a.t='held';holdPaste(a.x,a.y)},PLACE_HOLD_MS);
   active.set(e.pointerId,a)});
 stage.addEventListener('pointermove',e=>{const a=active.get(e.pointerId);if(!a)return;
   const[mx,my]=P(e),dx=mx-a.sx,dy=my-a.sy;
@@ -874,13 +882,13 @@ const end=e=>{const a=active.get(e.pointerId);if(!a)return;active.delete(e.point
   
   else if(a.t==='link'){a.rb.remove();els.forEach(x=>x.classList.remove('ltg'));
     if(e.type==='pointerup'){const[x,y]=loc(e),t=hitKey(x,y,a.k.id);if(t)addLink(a.k,t);else notify('DRAG TO ANOTHER PAD TO LINK',1600)}}
-  else if(a.t==='lp'){clearTimeout(a.timer);if(e.type==='pointerup')addPop(a.x,a.y)}   // 短いタップ
+  else if(a.t==='lp'){clearTimeout(a.timer);if(e.type==='pointerup'){lastEmpty={t:performance.now(),x:a.x,y:a.y};addPop(a.x,a.y)}}   // 短いタップ
   else if(a.t==='marq'){mq.hidden=true;if(e.type==='pointerup'){const r=a.r;
     if(!r||(r.r-r.l<8&&r.b-r.t<8))addPop(a.x,a.y);            // 動かさず離した長押し → ADD PAD
     else{const ids=keys.filter(k=>k.x<r.r&&k.x+k.w>r.l&&k.y<r.b&&k.y+k.h>r.t).map(k=>k.id);if(ids.length){selectGroup(ids);groupPop()}}}}
   else if(a.t==='gmove'){stopVoices(a);if(a.moved)save();if(e.type==='pointerup')groupPop()}
-  else if(a.t==='move'){stopVoices(a);if(a.moved)save();else if(e.type==='pointerup'&&get(a.k.id)){const k=a.k,below=k.y<60;lastTap={id:k.id,t:performance.now()};
-    showPop(k.x+k.w/2,below?k.y+k.h+10:k.y-10,[{t:'EDIT PAD',fn:()=>openSheet(k)}],below)}}
+  else if(a.t==='move'){stopVoices(a);if(a.moved)save();if(e.type==='pointerup'&&get(a.k.id)){if(!a.moved)lastTap={id:a.k.id,t:performance.now()};groupPop();
+    }}
   else if(a.t==='resize')save()};
 stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
 
@@ -891,10 +899,12 @@ function addKey(x,y){const s=DEFAULT_SIZE;
 
 /* ===== 編集モード: ADD/PASTE・範囲選択・COPY/DUPLICATE ===== */
 function uid(){return 'k'+Date.now().toString(36)+(uidN++).toString(36)}
-function addPop(x,y){const it=[{t:'ADD PAD',fn:()=>addKey(x,y)}];if(clip)it.push({t:'PASTE',sub:1,fn:()=>pasteAt(x,y)});
+function addPop(x,y){const it=[{t:'ADD PAD',fn:()=>addKey(x,y)}];
   const below=y<120;showPop(x,below?y+30:y-30,it,below,1)}
+function holdPaste(x,y){vib(20);if(!clip){notify('CLIPBOARD EMPTY',1400);return}
+  const below=y<120;showPop(x,below?y+30:y-30,[{t:'PASTE',fn:()=>pasteAt(x,y)}],below,1)}
 function groupPop(){const ids=curIds();if(!ids.length)return;const b=gb(ids),below=b.t<60;
-  showPop((b.l+b.r)/2,below?b.b+10:b.t-10,[{t:'COPY',fn:()=>copyIds(ids)},{t:'DUPLICATE',fn:()=>dupIds(ids)},{t:'DELETE',d:1,fn:()=>{ids.forEach(deleteKey);vib(30)}}],below)}
+  showPop((b.l+b.r)/2,below?b.b+10:b.t-10,[...(ids.length===1?[{t:'EDIT PAD',fn:()=>{const k=get(ids[0]);if(k)openSheet(k)}}]:[]),{t:'COPY',fn:()=>copyIds(ids)},{t:'DUPLICATE',fn:()=>dupIds(ids)},{t:'DELETE',d:1,fn:()=>{ids.forEach(deleteKey);vib(30)}}],below)}
 function spawn(list){const ids=[];list.forEach(src=>{const k={...src,notes:[...src.notes],id:uid(),name:'',ov:{}};keys.push(k);mk(k);ids.push(k.id)});
   save();hint();selectGroup(ids);return ids}
 function copyIds(ids){const ks=ids.map(get).filter(Boolean);if(!ks.length)return;const b=gb(ids);
@@ -1047,17 +1057,18 @@ addEventListener('pageshow',()=>{wake(false);fitRot();updateInfo()});
 addEventListener('focus',()=>{wake(false);updateInfo()});
 addEventListener('pagehide',releaseAll);
 /* 画面回転: ①可能ならOSにロック要求(Android等) ②不可(iOS Safari/PWA)なら横向き時に #rt を逆回転して縦画面と同じ配置を維持 */
-function lockPortrait(){try{const o=screen.orientation;o&&o.lock&&o.lock('portrait').catch(()=>{})}catch{}}
+function lockPortrait(){try{const o=screen.orientation;o&&o.unlock&&o.unlock()}catch{}}   // 向きでモードを切り替えるのでロックはしない
 function fitRot(){
   const W=innerWidth,H=innerHeight,rt=$('#rt');
   const wo=typeof window.orientation==='number'?window.orientation:({90:-90,270:90})[screen.orientation&&screen.orientation.angle]||0;   // iOS: 90=左回転(CCW)
-  const m=(W>H&&H<=600&&Math.abs(wo)===90)?wo:0;
+  const m=(W>H&&Math.abs(wo)===90)?wo:0,want=W>H?'play':'edit';   // 横=演奏 / 縦=編集
   if(!probe){probe=document.createElement('div');
     probe.style.cssText='position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
     document.body.appendChild(probe)}
   const cs=getComputedStyle(probe),[it,ir,ib,il]=[cs.paddingTop,cs.paddingRight,cs.paddingBottom,cs.paddingLeft].map(v=>parseFloat(v)||0),st=rt.style;
   if(m!==rot.m){releaseAll();hidePop()}
-  rot.m=m;rot.W=W;rot.H=H;
+  rot.m=m;rot.W=W;rot.H=H;document.body.classList.toggle('rotd',!!m);rt.style.setProperty('--cr',m+'deg');   // --cr: 文字を読める向きへ戻す角度
+  if(want!==mode)setMode(want);
   if(!m){['width','height','transform','--pt','--pr','--pb','--pl'].forEach(p=>st.removeProperty(p));rt.classList.remove('rot');return}
   st.width=H+'px';st.height=W+'px';
   st.transform=m===90?`translate(0,${H}px) rotate(-90deg)`:`translate(${W}px,0) rotate(90deg)`;

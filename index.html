@@ -197,56 +197,111 @@ body.rotd #bar>*{visibility:hidden}
 #lov{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 10px);transform:translateX(-50%);z-index:300;padding:8px 16px;background:#000;border:1px solid var(--ln);border-radius:999px;font:400 10px var(--mono);letter-spacing:.18em;text-transform:uppercase;white-space:nowrap;pointer-events:none}
 #pop.cmp4 button{padding:11px 11px;font-size:9px;letter-spacing:.06em}
 #stage.wk{border-color:rgba(255,255,255,.6)}
+/* ---- 画面全体を鍵盤エリアに / 下部ドック(音程設定ピアノ) / 鍵盤設定ポップアップ ---- */
+:root{--gap:8px}
+#stage{margin:0 8px 8px}
+#dock{flex:none;height:128px;margin:0 8px 8px;border:1px solid var(--ln);border-radius:4px;display:flex;flex-direction:column;overflow:hidden}
+body[data-mode=play] #dock>*{visibility:hidden}
+#dh{flex:none;display:flex;align-items:center;gap:6px;height:38px;padding:0 6px;border-bottom:1px solid var(--ln)}
+#dh .oc{flex:none;width:38px;height:26px;border:1px solid rgba(255,255,255,.28);border-radius:4px;font-size:10px}
+#dh .rng{flex:1;text-align:center;font:9px var(--mono);letter-spacing:.2em;color:var(--dim);white-space:nowrap}
+#dh .sm{flex:none;height:26px;padding:0 9px;font-size:9px;letter-spacing:.1em}
+#piano{flex:1;min-height:0}
+#pk{height:100%}
+#pk .w{height:100%;font-size:8px;padding-bottom:5px}
+#pk .b{height:60%}
+#pk .w.sel{background:rgba(255,255,255,.04);color:var(--dim)}
+#pk .b.sel{background:#000}
+#pk .w.sel::after,#pk .b.sel::after{content:"";position:absolute;left:50%;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--ac);box-shadow:0 0 8px var(--ac)}
+#pk .w.sel::after{bottom:22px}#pk .b.sel::after{bottom:7px}
+#dock.off #pk{opacity:.4}
+#dock.off #pk [data-m]{pointer-events:none}
+#sheet{position:absolute;z-index:28;display:flex;flex-direction:column;background:#000;border:1px solid rgba(255,255,255,.4);border-radius:6px;box-shadow:0 0 30px 8px #000;overflow:hidden}
+#spt{flex:none;padding:12px 14px 10px;font:400 10px var(--mono);letter-spacing:.22em;text-transform:uppercase;text-align:center;border-bottom:1px solid var(--ln);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#spb{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y;padding:0 14px}
+.sp-s{padding:11px 0;border-bottom:1px solid var(--ln)}
+.sp-s:last-child{border-bottom:0}
+#sheet h3{margin:0 0 8px}
+#sheet .row{height:44px;font-size:14px}
+#rowSC{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start}
+#shape{gap:5px}
+#sheet .seg button{width:38px;flex:none;height:38px;padding:0;display:grid;place-items:center}
+.shp svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.2}
+#sheet #sw,#sheet .csw{gap:6px}
+#sheet #sw button,#sheet #sw label,#sheet .csw button,#sheet .csw label{width:24px;height:24px}
+#sheet #sw button::after,#sheet .csw button::after{inset:4px}
+#sheet #sw label::after,#sheet .csw label::after{font-size:15px}
+.cbh{display:flex;gap:14px;align-items:flex-start}
+.cico{flex:none;width:64px;height:64px}
+.cico svg{width:100%;height:100%}
+.cico line{stroke:currentColor;stroke-width:1;opacity:.7}
+.cico circle{fill:currentColor}
+.cbr{flex:1;min-width:0}
+.cinfo{font-size:10px;margin-bottom:10px}
+#sheet .cb{margin-bottom:12px}#sheet .cb:last-child{margin-bottom:0}
+#sheet .cb .danger{height:36px;font-size:9px;margin-top:10px}
+#pgd{flex:none;display:flex;gap:12px;justify-content:center;margin:0;padding:11px 0 12px;border-top:1px solid var(--ln)}
+#pgd i{position:relative;width:7px;height:7px;border-radius:50%;border:1px solid rgba(255,255,255,.5)}
+#pgd i::after{content:"";position:absolute;inset:-9px}
+#pgd i.on{background:#fff;border-color:#fff}
+#opt,#oth{position:absolute;inset:0;z-index:5;background:#000;display:flex;flex-direction:column;overflow-y:auto;touch-action:pan-y}
+#opt{padding:12px 14px;gap:8px}
+#opt .oh{font:400 10px var(--mono);letter-spacing:.22em;text-align:center;padding:4px 0 8px}
+#opt .row{height:54px;text-align:left}
+#opt .row.on{border-color:#fff}
+#opt .row small{display:block;font:9px var(--mono);letter-spacing:.12em;color:var(--dim);margin-top:3px}
+#oth .oh{flex:none;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--ln);font:400 10px var(--mono);letter-spacing:.2em}
+#oth .ob{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y;padding:14px}
 </style>
 </head>
 <body data-mode="play">
 <div id="lov" hidden></div>
 <div id="rt">
 <div id="app">
-  <div id="bar">
-    <div><div id="title">FREE KEYS</div><div id="info"></div></div>
-    <div id="mode"><i class="dot"></i><span id="modeName">PLAY</span><small></small></div>
-  </div>
   <div id="stage">
     <svg id="web" xmlns="http://www.w3.org/2000/svg"></svg>
     <div id="hint"></div>
     <div id="bbox" hidden></div>
     <div id="marq" hidden></div>
     <div id="pop" hidden></div>
+    <div id="sheet" hidden>
+      <div id="spt"></div>
+      <div id="spb">
+        <div class="sp-s" id="secCon" hidden><div id="cbox"></div></div>
+        <div class="sp-s" id="rowSC">
+          <div><h3>SHAPE</h3><div class="seg shp" id="shape">
+            <button data-v="circle"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></svg></button>
+            <button data-v="rect"><svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/></svg></button>
+            <button data-v="dot"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="8.5" stroke-dasharray="1.5 3"/></svg></button></div></div>
+          <div><h3 data-f="color">COLOR</h3><div id="sw"></div></div>
+        </div>
+        <div class="sp-s"><h3 data-f="type">TYPE</h3><button class="row" id="typeBtn"><span id="typeName"></span><span>›</span></button></div>
+        <div class="sp-s"><h3 data-f="timbre">SOUND</h3><button class="row" id="timbreBtn"><span id="timbreName"></span><span>›</span></button></div>
+        <div class="sp-s"><button class="row" id="otherBtn"><span>OTHER SETTINGS</span><span>›</span></button></div>
+      </div>
+      <div id="pgd" hidden></div>
+      <div id="opt" hidden></div>
+      <div id="oth" hidden>
+        <div class="oh"><button class="sm" id="oback">‹ BACK</button><span>OTHER SETTINGS</span><span style="width:70px"></span></div>
+        <div class="ob">
+          <section id="secTilt" hidden><h3 data-f="tt">TILT THRESHOLD</h3>
+            <div class="vrow"><label>SHAKE</label><input type="range" id="ts" min="40" max="600" step="10"><output id="tout"></output></div>
+            <div class="vh" id="thint">LOWER = SOUNDS WITH A SMALLER SHAKE · HIGHER = NEEDS A STRONGER SHAKE · THE PAD SOUNDS WHEN THE PEAK GOES PAST THE LINE · HOLD THE PHONE UPRIGHT AND TILT IT SIDEWAYS TO TEST</div>
+            <div id="vtest"><i id="vfill"></i><i id="vmark"></i><span id="vres"></span></div>
+          </section>
+          <div class="vh" id="onone">NO OTHER SETTINGS FOR THIS PAD TYPE YET</div>
+          <button class="sm" id="creset" hidden style="margin-top:16px">RESET TO NORMAL</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="dock" class="off">
+    <div id="dh"><button class="oc" id="pl">◀</button><span class="rng" id="rng"></span><button class="oc" id="pr">▶</button><button class="sm" id="prev">▶ PREVIEW</button><button class="sm" id="clr">CLEAR</button></div>
+    <div id="piano"><div id="pk"></div></div>
   </div>
 </div>
 
-<div id="sheet" class="sh" hidden>
-  <header><h2 id="hname">EDIT PAD</h2><button id="done" class="pri">DONE</button></header>
-  <div id="pager" hidden><button id="pgp">‹</button><div id="pgc"><div id="pgn"></div><div id="pgd"></div></div><button id="pgx">›</button></div>
-  <div class="body" id="sbody">
-    <section id="secCon" hidden><h3>CONSTELLATION</h3>
-      <div id="cbox"></div>
-      <div class="vh" id="cmh"></div>
-      <div style="display:flex;gap:8px;margin-top:14px"><button class="sm" id="creset">RESET TO NORMAL</button></div>
-      <button class="danger" id="cdanger" style="margin-top:14px"></button></section>
-    <section><h3 data-f="type">TYPE</h3><div class="seg" id="type"><button data-v="key">KEY</button><button data-v="shake">TILT</button></div></section>
-    <section id="secShape"><h3>SHAPE</h3><div class="seg" id="shape"><button data-v="circle">CIRCLE</button><button data-v="rect">RECT</button><button data-v="dot">DOT</button></div></section>
-    <section><h3 data-f="timbre">SOUND</h3><button class="row" id="timbreBtn"><span id="timbreName"></span><span>›</span></button></section>
-    <section><h3 data-f="color">COLOR</h3><div id="sw"></div></section>
-    <section><h3 data-f="notes">PITCH</h3>
-      <div class="notes"><div id="chips"></div><div style="display:flex;gap:8px"><button class="sm" id="prev">▶ PREVIEW</button><button class="sm" id="clr">CLEAR</button></div></div>
-      <div class="pnav"><button id="pl">◀</button><span>OCTAVE</span><button id="pr">▶</button></div>
-      <div id="piano"><div id="pk"></div></div>
-    </section>
-    <section id="secTilt" hidden><h3 data-f="tt">TILT THRESHOLD</h3>
-      <div class="vrow"><label>SHAKE</label><input type="range" id="ts" min="40" max="600" step="10"><output id="tout"></output></div>
-      <div class="vh" id="thint">LOWER = SOUNDS WITH A SMALLER SHAKE · HIGHER = NEEDS A STRONGER SHAKE · THE PAD SOUNDS WHEN THE PEAK GOES PAST THE LINE · HOLD THE PHONE UPRIGHT AND TILT IT SIDEWAYS TO TEST · SOUND SUSTAINS WHILE TILTING · TAP THE PAD IN PLAY MODE TO MUTE / UNMUTE</div>
-      <div id="vtest"><i id="vfill"></i><i id="vmark"></i><span id="vres"></span></div>
-    </section>
-    <section><button class="danger" id="del">DELETE PAD</button></section>
-  </div>
-</div>
 
-<div id="picker" class="sh" hidden>
-  <header><button id="pback" class="sm">‹ BACK</button><h2>SOUND</h2><span style="width:80px"></span></header>
-  <div id="plist"></div>
-</div>
 </div>
 
 <script>
@@ -610,11 +665,10 @@ function hitKey(x,y,ex){for(let i=keys.length-1;i>=0;i--){const k=keys[i];if(k.i
   if(k.shape!=='rect'){const rx=k.w/2,ry=k.h/2,dx=(x-k.x-rx)/rx,dy=(y-k.y-ry)/ry;if(dx*dx+dy*dy>1)continue}
   return k}return null}
 
-function updateInfo(){const[st,tx]=pianoStatus(),i=$('#info'),lv=$('#lov');i.dataset.s=st;
+function updateInfo(){const[st,tx]=pianoStatus(),lv=$('#lov');   // 状態・通知は画面上部の細いピルに表示(横向きでも読める向き)
   const paused=ever&&ac&&ac.state!=='running'&&!document.hidden;
-  const base=paused?'AUDIO '+ac.state.toUpperCase()+' · TAP TO RESUME':st!=='ready'?tx:'',m=flash||base;
-  i.textContent=m||(mode==='edit'?'EDIT · DOUBLE-TAP + DRAG: SELECT':tx);
-  lv.textContent=m;lv.hidden=!(rot.m&&mode==='play'&&m)}   // 横向き(回転表示)中は、読める向きの通知を画面上部に出す
+  const m=flash||(paused?'AUDIO '+ac.state.toUpperCase()+' · TAP TO RESUME':st!=='ready'?tx:'');
+  lv.textContent=m;lv.hidden=!m}
 
 let nt;function notify(t,ms=1200){flash=t;updateInfo();clearTimeout(nt);nt=setTimeout(()=>{flash='';updateInfo()},ms)}
 
@@ -668,7 +722,7 @@ function updateBox(){const k=sel&&mode==='edit'?get(sel):null;els.forEach((e,id)
   h.style.left=(dx+1)*50+'%';h.style.top=(dy+1)*50+'%';bbox.appendChild(h)}})();
 const paintMulti=()=>els.forEach((e,id)=>e.classList.toggle('msel',multi.includes(id)));
 const clearMulti=()=>{if(multi.length){multi=[];paintMulti()}};
-const select=id=>{sel=id;clearMulti();updateBox()};
+const select=id=>{sel=id;clearMulti();updateBox();if(!id)closeSheet()};
 function selectGroup(ids){if(ids.length===1){select(ids[0]);return}select(null);multi=ids.slice();paintMulti()}   // 1個なら通常の単一選択
 const curIds=()=>multi.length?multi.slice():(sel&&get(sel)?[sel]:[]);
 const gb=ids=>{let l=1e9,t=1e9,r=-1e9,b=-1e9;ids.forEach(id=>{const k=get(id);if(!k)return;l=Math.min(l,k.x);t=Math.min(t,k.y);r=Math.max(r,k.x+k.w);b=Math.max(b,k.y+k.h)});return{l,t,r,b}};
@@ -688,10 +742,8 @@ pop.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
 /* ===== モード切替(長押し) ===== */
 let lastEmpty={t:0,x:0,y:0};
 function setMode(m){mode=m;document.body.dataset.mode=m;releaseTilt();blurAll();mq.hidden=true;emptyClear();
-  if(sk)closeSheet();                                  // 横向き(演奏)へ回したら設定画面は閉じる
-  active.forEach(dropA);active.clear();conReset();drawWeb();lastEmpty.t=0;
-  hidePop();select(null);$('#modeName').textContent=m==='edit'?'EDIT':'PLAY';
-  $('#mode small').textContent=m==='edit'?'LANDSCAPE = PLAY':'PORTRAIT = EDIT';updateInfo();hint()}
+  closeSheet();active.forEach(dropA);active.clear();conReset();drawWeb();lastEmpty.t=0;
+  hidePop();select(null);updateInfo();hint()}
 
 /* ===== 演奏 ===== */
 function press(ke,e){const k0=get(ke.dataset.id);if(!k0)return;
@@ -720,7 +772,7 @@ function toggleMute(k){k.mute=!k.mute;if(k.mute)releaseTilt(k.id);place(k);save(
   notify(k.mute?'TILT MUTE ON':'TILT MUTE OFF')}
 
 const motionText=()=>({idle:'TAP TO ENABLE MOTION SENSOR',on:'TILT THE PHONE LEFT / RIGHT TO TEST',denied:'MOTION DENIED · ALLOW IN SETTINGS',none:'NO MOTION SENSOR FOUND'})[mo.state]||'';
-function motionUI(){if(sk&&!$('#sheet').hidden&&V().type==='shake')$('#vres').textContent=motionText()}
+function motionUI(){if(testing()&&V().type==='shake')$('#vres').textContent=motionText()}
 /* iOS: requestPermission はユーザー操作内で同期的に呼ぶ(await より前に全て呼び出す) */
 async function ensureMotion(force){
   if(mo.on||mo.busy)return;
@@ -749,7 +801,7 @@ function onOrient(e){if(mo.rr)return;                      // 代替: 角度の�
   const dt=(t-p.t)/1000;if(dt<=0||dt>.2)return;
   tiltRate(Math.abs(d/dt))}
 function tiltTargets(){
-  if(!$('#sheet').hidden){const v=sk&&V();return v&&v.type==='shake'&&els.get(sk.id)?[v]:[]}   // 設定画面: テスト対象は編集中のパッド
+  if(testing()){const v=sk&&V();return v&&v.type==='shake'&&els.get(sk.id)?[v]:[]}   // 設定画面: テスト対象は編集中のパッド
   if(mode!=='play'||document.hidden)return[];
   return keys.map(k=>E(k)).filter(k=>k.type==='shake'&&!k.mute&&(k.notes.length||consOfMother(k.id).length)&&els.get(k.id))}   // 音程未設定でもmotherなら対象
 function tiltRate(w){
@@ -775,11 +827,11 @@ function tiltFire(peak){
   initAudio();const v=curVel(),lv=v<LEVELS[1]?'WEAK':'STRONG';
   tg.forEach(k=>{const el=els.get(k.id),T=TIMBRES[k.timbre]||TIMBRES.piano;
     el._n++;el.classList.add('on');ringFx(el);
-    if($('#sheet').hidden&&consOfMother(k.id).length)advance(k.id);   // mother: 発音(再発音含む)ごとに 星座1→…→通常
+    if(!testing()&&consOfMother(k.id).length)advance(k.id);   // mother: 発音(再発音含む)ごとに 星座1→…→通常
     tilt.v.push({k,el,vs:k.notes.map(m=>T.start(m,v))})});
   refreshLit();
   if(!tilt.iv)tilt.iv=setInterval(()=>{if(!mo.pend&&performance.now()-tilt.hold>TILT_STOP_MS+100)releaseTilt()},100);   // イベント途絶時の保険
-  if(!$('#sheet').hidden&&sk){$('#vres').textContent='PEAK '+Math.round(peak)+'°/S · '+lv;$('#vfill').style.width=clamp(peak*100/TILT_MAX,0,100)+'%'}
+  if(testing()){$('#vres').textContent='PEAK '+Math.round(peak)+'°/S · '+lv;$('#vfill').style.width=clamp(peak*100/TILT_MAX,0,100)+'%'}
   else notify('TILT '+lv+' · '+Math.round(peak)+'°/S',700)}
 function releaseTilt(id){const keep=[];                    // id指定でそのパッドだけ、省略で全て
   tilt.v.forEach(o=>{if(id&&o.k.id!==id){keep.push(o);return}
@@ -793,14 +845,15 @@ const P=e=>{const X=e.clientX,Y=e.clientY;return rot.m===90?[rot.H-Y,X]:rot.m===
 const loc=e=>{const[lx,ly]=P(e);return[lx-stage.offsetLeft-stage.clientLeft,ly-stage.offsetTop-stage.clientTop]};   // ステージ内ローカル座標
 stage.addEventListener('pointerdown',e=>{
   blurAll();const ke=e.target.closest('.key');
+  if(mode==='edit'&&e.target.closest('#sheet'))return;   // 設定ポップアップ内の操作はステージ側で処理しない
   if(mode==='play'){if(ke){const k=get(ke.dataset.id);
       if(k&&E(k).type==='shake'){toggleMute(k);return}          // シェイク鍵盤: タップ=ミュートON/OFF(発音しない)
       initAudio();press(ke,e)}else{emptySet(e.pointerId,true);try{stage.setPointerCapture(e.pointerId)}catch{}}return}
   const h=e.target.closest('.h');
-  if(h){const k=get(sel);if(!k)return;h.setPointerCapture(e.pointerId);hidePop();
+  if(h){const k=get(sel);if(!k)return;h.setPointerCapture(e.pointerId);hidePop();closeSheet();
     const[px,py]=P(e);active.set(e.pointerId,{t:'resize',sx:px,sy:py,hx:+h.dataset.dx,hy:+h.dataset.dy,o:{...k}});return}
   if(e.target.closest('#pop'))return;
-  hidePop();
+  hidePop();closeSheet();
   if(ke){const k=get(ke.dataset.id);
     if(lastTap.id===k.id&&performance.now()-lastTap.t<DBL_MS){    // ダブルタップ→そのままドラッグ: このパッドをmotherに星座をつなぐ
       lastTap.id=null;ke.setPointerCapture(e.pointerId);select(k.id);vib(15);
@@ -854,7 +907,7 @@ const end=e=>{const a=active.get(e.pointerId);if(!a)return;active.delete(e.point
   else if(a.t==='gmove'){stopVoices(a);if(a.moved)save();if(e.type==='pointerup')groupPop()}
   else if(a.t==='move'){stopVoices(a);if(a.moved)save();if(e.type==='pointerup'&&get(a.k.id)){if(!a.moved)lastTap={id:a.k.id,t:performance.now()};groupPop();
     }}
-  else if(a.t==='resize')save()};
+  else if(a.t==='resize'){save();if(e.type==='pointerup')groupPop()}};
 stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
 
 function addKey(x,y){const s=DEFAULT_SIZE;
@@ -868,8 +921,9 @@ function addPop(x,y){const it=[{t:'ADD PAD',fn:()=>addKey(x,y)}];
   const below=y<120;showPop(x,below?y+30:y-30,it,below,1)}
 function holdPaste(x,y){vib(20);if(!clip){notify('CLIPBOARD EMPTY',1400);return}
   const below=y<120;showPop(x,below?y+30:y-30,[{t:'PASTE',fn:()=>pasteAt(x,y)}],below,1)}
-function groupPop(){const ids=curIds();if(!ids.length)return;const b=gb(ids),below=b.t<60;
-  showPop((b.l+b.r)/2,below?b.b+10:b.t-10,[...(ids.length===1?[{t:'EDIT PAD',fn:()=>{const k=get(ids[0]);if(k)openSheet(k)}}]:[]),{t:'COPY',fn:()=>copyIds(ids)},{t:'DUPLICATE',fn:()=>dupIds(ids)},{t:'DELETE',d:1,fn:()=>{ids.forEach(deleteKey);vib(30)}}],below)}
+function groupPop(){const ids=curIds();if(!ids.length)return;if(ids.length===1){const k1=get(ids[0]);if(k1)openSheet(k1)}   // 1個選択 → 鍵盤設定ポップアップも出す
+  const b=gb(ids),below=b.t<60;
+  showPop((b.l+b.r)/2,below?b.b+10:b.t-10,[{t:'COPY',fn:()=>copyIds(ids)},{t:'DUPLICATE',fn:()=>dupIds(ids)},{t:'DELETE',d:1,fn:()=>{ids.forEach(deleteKey);vib(30)}}],below)}
 function spawn(list){const ids=[];list.forEach(src=>{const k={...src,notes:[...src.notes],id:uid(),name:'',ov:{}};keys.push(k);mk(k);ids.push(k.id)});
   save();hint();selectGroup(ids);return ids}
 function copyIds(ids){const ks=ids.map(get).filter(Boolean);if(!ks.length)return;const b=gb(ids);
@@ -889,74 +943,113 @@ function deleteKey(id){releaseTilt(id);
   if(sel===id)select(null);else updateBox();
   hidePop();drawWeb();save();hint()}
 
-/* ===== 設定画面 ===== */
-let sk=null,pg=null,armTimer;const WW=46,del=$('#del');
-(()=>{const pk=$('#pk');let wi=0;
-  for(let m=21;m<=108;m++){const d=document.createElement('div');d.dataset.m=m;
-    if([1,3,6,8,10].includes(m%12)){d.className='b';d.style.left=wi*WW-15+'px'}
-    else{d.className='w';d.style.left=wi*WW+'px';d.style.width=WW+'px';if(m%12===0)d.textContent=nn(m);wi++}
-    pk.appendChild(d)}
-  pk.style.width=wi*WW+'px';
-  const sw=$('#sw');PRESETS.forEach(c=>{const b=document.createElement('button');b.dataset.c=c;b.style.setProperty('--c',c);sw.appendChild(b)});
+/* ===== 鍵盤設定ポップアップ(鍵盤を選択すると出る) / 音程設定ピアノ(画面下部ドック) ===== */
+let sk=null,pg=null,otherOn=false,pianoWW=26,pw0=0,wm=[];const sheet=$('#sheet');
+const testing=()=>!!(sk&&otherOn&&!sheet.hidden);          // 「その他の設定」を開いている間だけ TILT のテスト対象にする
+(()=>{const sw=$('#sw');PRESETS.forEach(c=>{const b=document.createElement('button');b.dataset.c=c;b.style.setProperty('--c',c);sw.appendChild(b)});
   sw.insertAdjacentHTML('beforeend','<label><input type="color" id="cc"></label>')})();
 const V=()=>pg&&sk.ov&&sk.ov[pg]?{...sk,...sk.ov[pg]}:sk;                       // 表示中ページの設定(星座ページ=通常+上書き)
 const setF=(f,v)=>{if(pg)(sk.ov[pg]=sk.ov[pg]||{})[f]=v;else sk[f]=v};            // 書き込み先もページ別
 const pages=()=>[null,...cons.filter(c=>c.children.includes(sk.id)).map(c=>c.id)];   // 通常 → 所属する星座…
-const cd=$('#cdanger'),nChild=n=>n+' CHILD'+(n>1?'REN':'');
+const nChild=n=>n+' CHILD'+(n>1?'REN':'');
+/* 星座アイコン: 星座名から決まる(同じ名前なら常に同じ)小さな星座図形。後で名前→SVGの対応表に差し替え可能 */
+function conIcon(c){let h=2166136261;for(const ch of c.name)h=Math.imul(h^ch.charCodeAt(0),16777619)>>>0;
+  const rnd=()=>{h=(h+0x6D2B79F5)|0;let t=Math.imul(h^h>>>15,1|h);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  const n=5+(rnd()*4|0),Q=[];
+  while(Q.length<n){let x,y,t=0;do{x=8+rnd()*48;y=8+rnd()*48;t++}while(t<40&&Q.some(p=>Math.hypot(p[0]-x,p[1]-y)<12));Q.push([x,y,1.5+rnd()*2])}
+  const inT=[0],L=[];
+  while(inT.length<n){let bi=0,bj=0,bd=1e9;inT.forEach(i=>Q.forEach((q,j)=>{if(inT.includes(j))return;const d=Math.hypot(Q[i][0]-q[0],Q[i][1]-q[1]);if(d<bd){bd=d;bi=i;bj=j}}));inT.push(bj);L.push([bi,bj])}
+  const f=v=>v.toFixed(1);
+  return '<svg viewBox="0 0 64 64">'+L.map(([a,b])=>`<line x1="${f(Q[a][0])}" y1="${f(Q[a][1])}" x2="${f(Q[b][0])}" y2="${f(Q[b][1])}"/>`).join('')+Q.map(p=>`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="${f(p[2])}"/>`).join('')+'</svg>'}
 const swHTML=c=>'<div class="csw">'+PRESETS.map(p=>`<button data-id="${c.id}" data-c="${p}" style="--c:${p}"${p===c.color?' class="on"':''}></button>`).join('')+`<label style="--c:${c.color}"><input type="color" data-id="${c.id}" value="${c.color}"></label></div>`;
-const conBlock=(c,info,dis)=>`<div class="cb"><div class="cinfo"><i class="cdot" style="background:${c.color}"></i>${info}</div>${swHTML(c)}${dis?`<button class="danger" data-dis="${c.id}">DISSOLVE ${c.name.toUpperCase()}</button>`:''}</div>`;
-const scrollPiano=()=>{const n=V().notes,m0=n.length?Math.min(...n):48;$('#piano').scrollLeft=Math.max(0,$(`#pk [data-m="${m0}"]`).offsetLeft-70)};
+const conBlock=(c,star)=>`<div class="cb"><div class="cbh"><div class="cico" style="color:${c.color}">${conIcon(c)}</div><div class="cbr"><div class="cinfo"><i class="cdot" style="background:${c.color}"></i>${c.name}${star?'':' · '+nChild(c.children.length)}</div>${swHTML(c)}</div></div><button class="danger" ${star?'data-unl':'data-dis'}="${c.id}">${star?'UNLINK FROM ':'DISSOLVE '}${c.name.toUpperCase()}</button></div>`;
+
+/* --- 画面下部: 2オクターブ表示のピアノ(選択中の音は円マーク) --- */
+function buildPiano(){const pn=$('#piano'),w=pn.clientWidth;if(!w||w===pw0)return;pw0=w;
+  const WW=w/14,pk=$('#pk');pianoWW=WW;pk.textContent='';wm=[];let wi=0;
+  for(let m=21;m<=108;m++){const d=document.createElement('div');d.dataset.m=m;
+    if([1,3,6,8,10].includes(m%12)){d.className='b';d.style.width=WW*.6+'px';d.style.left=wi*WW-WW*.3+'px'}
+    else{d.className='w';d.style.left=wi*WW+'px';d.style.width=WW+'px';if(m%12===0)d.textContent=nn(m);wm.push(m);wi++}
+    pk.appendChild(d)}
+  pk.style.width=wi*WW+'px';syncPiano();scrollPiano()}
+function updRange(){if(!wm.length)return;const i=clamp(Math.round($('#piano').scrollLeft/pianoWW),0,Math.max(0,wm.length-14));
+  $('#rng').textContent=nn(wm[i])+' – '+nn(wm[Math.min(wm.length-1,i+13)])}
+function syncPiano(){const n=sk?V().notes:[];$$('#pk [data-m]').forEach(d=>d.classList.toggle('sel',n.includes(+d.dataset.m)));
+  $('#dock').classList.toggle('off',!sk);$('#prev').disabled=!n.length;$('#clr').disabled=!n.length;updRange()}
+function scrollPiano(){const n=sk?V().notes:[],m0=n.length?Math.floor(Math.min(...n)/12)*12:48;   // 選択音のあるオクターブ(未設定はC3)を左端に
+  const d=$(`#pk [data-m="${clamp(m0,21,108)}"]`);if(d)$('#piano').scrollLeft=d.offsetLeft-1}
+$('#piano').addEventListener('scroll',()=>requestAnimationFrame(updRange),{passive:true});
+try{new ResizeObserver(()=>buildPiano()).observe($('#piano'))}catch{}
+
+/* --- ポップアップの表示位置: 鍵盤と重ならない側(下→上→右→左)を優先。ボタン列(COPY等)の分も避ける --- */
+function placeSheet(){if(!sk||sheet.hidden)return;
+  const W=stage.clientWidth,H=stage.clientHeight,pw=Math.min(312,W-16),m=8,k=sk;
+  sheet.style.width=pw+'px';sheet.style.maxHeight=(H-16)+'px';sheet.style.minHeight=Math.min(380,H-16)+'px';
+  const ph=sheet.offsetHeight,cx=k.x+k.w/2,cy=k.y+k.h/2,pr=k.shape==='dot'?{l:cx-13,t:cy-13,r:cx+13,b:cy+13}:{l:k.x,t:k.y,r:k.x+k.w,b:k.y+k.h};
+  const bl=k.y<60,pa=bl?0:54,pb=bl?54:0;
+  let best=null,bo=1e12;
+  [[cx-pw/2,pr.b+m+pb],[cx-pw/2,pr.t-m-pa-ph],[pr.r+m,cy-ph/2],[pr.l-m-pw,cy-ph/2]].forEach(([x,y])=>{
+    x=clamp(x,m,Math.max(m,W-pw-m));y=clamp(y,m,Math.max(m,H-ph-m));
+    const o=Math.max(0,Math.min(x+pw,pr.r)-Math.max(x,pr.l))*Math.max(0,Math.min(y+ph,pr.b)-Math.max(y,pr.t));
+    if(o<bo){bo=o;best=[x,y]}});
+  sheet.style.left=best[0]+'px';sheet.style.top=best[1]+'px'}
+
 function syncSheet(){
+  if(!sk)return;
   const v=V(),shk=v.type==='shake',star=pg!=null,pgs=pages(),ov=(star&&sk.ov[pg])||{},c=star?conById(pg):null,mine=consOfMother(sk.id);
-  $('#hname').textContent=sk.name.toUpperCase();
-  $('#pager').hidden=pgs.length<2;
-  const pn=$('#pgn');pn.textContent=star?c.name:'NORMAL';pn.classList.toggle('st',star);pn.style.color=star?c.color:'';
-  $('#pgd').innerHTML=pgs.map(id=>'<i'+(id===pg?' class="on"':'')+'></i>').join('');
-  $('#secShape').hidden=star;del.parentNode.hidden=star;                         // 形・削除は通常ページのみ
-  const showCon=star||mine.length>0;$('#secCon').hidden=!showCon;clearTimeout(cd._t);cd.classList.remove('armed');
-  if(showCon){
-    $('#cbox').innerHTML=star?conBlock(c,c.name+' · MOTHER '+get(c.mother).name,false):mine.map(x=>conBlock(x,x.name+' · '+nChild(x.children.length),true)).join('');
-    $('#creset').hidden=!star;cd.hidden=!star;
-    $('#cmh').textContent=star?'THESE SETTINGS APPLY TO THIS PAD WHILE THE CONSTELLATION IS ACTIVE · UNCHANGED ITEMS FOLLOW THE NORMAL PAGE · SWIPE LEFT / RIGHT TO SWITCH PAGES · COLOR = LINE / PARTICLE COLOR'
-      :(mine.length>1?'PLAY (OR TILT) THIS PAD TO CYCLE: NORMAL → '+mine.map(x=>x.name).join(' → ')+' → NORMAL':'PLAY (OR TILT) THIS PAD TO SWITCH BETWEEN NORMAL AND '+mine[0].name).toUpperCase();
-    if(star)cd.textContent='UNLINK FROM '+c.name.toUpperCase()}
-  $$('#type button').forEach(b=>b.classList.toggle('on',b.dataset.v===v.type));
-  $$('#shape button').forEach(b=>b.classList.toggle('on',b.dataset.v===sk.shape));
+  $('#spt').textContent=sk.name+(star?' — '+c.name:'');
+  $('#pgd').hidden=pgs.length<2;$('#pgd').innerHTML=pgs.map((id,i)=>'<i data-i="'+i+'"'+(id===pg?' class="on"':'')+'></i>').join('');
+  $('#rowSC').hidden=star;                                                       // 形・色は通常ページのみ(星座ページは星座の色)
+  const cb=star?conBlock(c,1):mine.map(x=>conBlock(x,0)).join('');$('#secCon').hidden=!cb;$('#cbox').innerHTML=cb;
+  $('#typeName').textContent=shk?'TILT':'KEY';
   $('#timbreName').textContent=TIMBRES[v.timbre].name;
+  $$('#shape button').forEach(b=>b.classList.toggle('on',b.dataset.v===sk.shape));
   $$('#sw button').forEach(b=>b.classList.toggle('on',b.dataset.c===v.color));$('#cc').value=v.color;
-  const ch=$('#chips'),has=v.notes.length>0;ch.classList.toggle('empty',!has);
-  ch.textContent=has?[...v.notes].sort((a,b)=>a-b).map(nn).join('  '):'UNSET — SELECT PITCH BELOW';
-  $('#prev').disabled=!has;
-  $$('#pk [data-m]').forEach(d=>d.classList.toggle('sel',v.notes.includes(+d.dataset.m)));
-  $('#secTilt').hidden=!shk;$('#ts').value=v.tt;$('#tout').textContent=v.tt+'°/S';$('#vmark').style.left=clamp(v.tt*100/TILT_MAX,0,100)+'%';$('#vfill').style.width='0%';
+  $('#secTilt').hidden=!shk;$('#onone').hidden=shk;$('#creset').hidden=!star;
+  $('#ts').value=v.tt;$('#tout').textContent=v.tt+'°/S';$('#vmark').style.left=clamp(v.tt*100/TILT_MAX,0,100)+'%';$('#vfill').style.width='0%';
   $('#vres').textContent=motionText();
-  $$('#sheet h3[data-f]').forEach(h=>h.classList.toggle('ov',star&&h.dataset.f.split(',').some(f=>f in ov)))}   // ●=この星座で上書き中の項目
+  $$('#sheet h3[data-f]').forEach(h=>h.classList.toggle('ov',star&&h.dataset.f.split(',').some(f=>f in ov)));   // ●=この星座で上書き中の項目
+  syncPiano()}
 const apply=()=>{place(sk);updateBox();save();syncSheet()};
-function resetDel(){clearTimeout(armTimer);del.classList.remove('armed');del.textContent='DELETE PAD'}
-function openSheet(k){releaseTilt();sk=k;pg=null;resetDel();$('#sheet').hidden=false;syncSheet();scrollPiano()}
-function closeSheet(){releaseTilt();blurAll();$('#sheet').hidden=true;$('#picker').hidden=true;sk=null;pg=null;resetDel()}
-$('#done').onclick=closeSheet;
-/* ページ切替: ‹ › ボタン / 横スワイプ。通常 → 星座A → 星座B → … → 通常 */
-function goPage(d){const p=pages();if(p.length<2)return;releaseTilt();pg=p[(p.indexOf(pg)+d+p.length)%p.length];resetDel();syncSheet();scrollPiano();
-  $('#sbody').animate([{opacity:0,transform:`translateX(${d*28}px)`},{opacity:1,transform:'none'}],{duration:200,easing:'ease-out'})}
-$('#pgp').onclick=()=>goPage(-1);$('#pgx').onclick=()=>goPage(1);
-let sw0=null;const shEl=$('#sheet');
-shEl.addEventListener('touchstart',e=>{sw0=null;if(!sk||e.touches.length!==1||pages().length<2||e.target.closest('#piano,input[type=range],#vtest'))return;
+function openSheet(k){releaseTilt();sk=k;pg=null;otherOn=false;$('#opt').hidden=true;$('#oth').hidden=true;sheet.hidden=false;syncSheet();placeSheet();scrollPiano()}
+function closeSheet(){if(!sk&&sheet.hidden)return;releaseTilt();blurAll();sheet.hidden=true;$('#opt').hidden=true;$('#oth').hidden=true;sk=null;pg=null;otherOn=false;syncPiano()}
+/* ページ切替: 下のドット(タップ) / 横スワイプ。通常 → 星座A → 星座B → … */
+function goTo(i){const p=pages();if(i<0||i>=p.length||p[i]===pg)return;releaseTilt();pg=p[i];$('#opt').hidden=true;syncSheet();placeSheet();scrollPiano();
+  $('#spb').animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'})}
+const goPage=d=>{const p=pages();if(p.length<2)return;goTo((p.indexOf(pg)+d+p.length)%p.length)};
+$('#pgd').onclick=e=>{const i=e.target.closest('i');if(i)goTo(+i.dataset.i)};
+let sw0=null;
+sheet.addEventListener('touchstart',e=>{sw0=null;if(!sk||e.touches.length!==1||pages().length<2||e.target.closest('input[type=range],#vtest,#oth,#opt'))return;
   const[x,y]=P(e.touches[0]);sw0={x,y}},{passive:true});
-shEl.addEventListener('touchend',e=>{if(!sw0)return;const[x,y]=P(e.changedTouches[0]),dx=x-sw0.x,dy=y-sw0.y;sw0=null;
+sheet.addEventListener('touchend',e=>{if(!sw0)return;const[x,y]=P(e.changedTouches[0]),dx=x-sw0.x,dy=y-sw0.y;sw0=null;
   if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.8)goPage(dx<0?1:-1)},{passive:true});
-shEl.addEventListener('touchcancel',()=>{sw0=null},{passive:true});
-$('#type').onclick=e=>{const b=e.target.closest('button');if(!b)return;releaseTilt(sk.id);setF('type',b.dataset.v);
-  if(b.dataset.v==='shake')ensureMotion(true);                   // ボタン操作内で権限を要求(iOS)
-  apply()};
-$('#shape').onclick=e=>{const b=e.target.closest('button');if(!b||pg)return;sk.shape=b.dataset.v;
+sheet.addEventListener('touchcancel',()=>{sw0=null},{passive:true});
+
+/* 選択肢ポップアップ(種類・音色): 現在の項目をタップ → 選択肢を表示 */
+function openOpt(title,items,cur,fn){const o=$('#opt');o.innerHTML='';
+  const h=document.createElement('div');h.className='oh';h.textContent=title;o.appendChild(h);
+  items.forEach(it=>{const b=document.createElement('button');b.className='row'+(it.v===cur?' on':'');
+    b.innerHTML=`<span>${it.t}${it.d?'<small>'+it.d+'</small>':''}</span><span>${it.v===cur?'✓':''}</span>`;
+    b.onclick=()=>{o.hidden=true;fn(it.v)};o.appendChild(b)});
+  const x=document.createElement('button');x.className='sm';x.textContent='‹ BACK';x.onclick=()=>{o.hidden=true};o.appendChild(x);o.hidden=false}
+$('#typeBtn').onclick=()=>openOpt('TYPE',[{v:'key',t:'KEY',d:'TAP TO PLAY'},{v:'shake',t:'TILT',d:'SHAKE THE PHONE LEFT / RIGHT'}],V().type,val=>{
+  releaseTilt(sk.id);setF('type',val);if(val==='shake')ensureMotion(true);apply()});     // ボタン操作内で権限を要求(iOS)
+$('#timbreBtn').onclick=()=>openOpt('SOUND',Object.entries(TIMBRES).map(([id,t])=>({v:id,t:t.name,d:t.desc})),V().timbre,val=>{setF('timbre',val);apply()});
+/* その他の設定: 現状は TILT のしきい値のみ(項目は今後ここに追加) */
+$('#otherBtn').onclick=()=>{otherOn=true;$('#oth').hidden=false;syncSheet();if(V().type==='shake')ensureMotion(true)};
+$('#oback').onclick=()=>{otherOn=false;releaseTilt();$('#oth').hidden=true};
+$('#vtest').addEventListener('click',()=>ensureMotion(true));
+$('#ts').oninput=e=>{const v=+e.target.value;setF('tt',v);$('#tout').textContent=v+'°/S';$('#vmark').style.left=clamp(v*100/TILT_MAX,0,100)+'%';save()};
+$('#creset').onclick=()=>{if(pg&&sk.ov[pg]){releaseTilt(sk.id);sk.ov[pg]={};save();syncSheet();scrollPiano();notify('RESET TO NORMAL')}};
+
+$('#shape').onclick=e=>{const b=e.target.closest('button');if(!b||pg||!sk)return;sk.shape=b.dataset.v;
   if(sk.shape==='circle')sk.w=sk.h=Math.min(sk.w,sk.h);
   else if(sk.shape==='dot'){const s=Math.max(MIN_SIZE,Math.min(sk.w,sk.h,DOT_PAD)),cx=sk.x+sk.w/2,cy=sk.y+sk.h/2;   // 中心を保って当たり判定を縮小
     sk.w=sk.h=s;sk.x=clamp(cx-s/2,0,stage.clientWidth-s);sk.y=clamp(cy-s/2,0,stage.clientHeight-s)}
   apply()};
 $('#sw').onclick=e=>{const b=e.target.closest('button');if(b){setF('color',b.dataset.c);apply()}};
 $('#cc').oninput=e=>{setF('color',e.target.value);apply()};
-$('#pk').onclick=e=>{const d=e.target.closest('[data-m]');if(!d)return;const m=+d.dataset.m,n=[...V().notes],i=n.indexOf(m);
+$('#pk').onclick=e=>{const d=e.target.closest('[data-m]');if(!d||!sk)return;const m=+d.dataset.m,n=[...V().notes],i=n.indexOf(m);
   if(i>=0)n.splice(i,1);                                     // 全部外せば未設定に戻る
   else{n.push(m);audition([m],.7,700)}
   setF('notes',n);apply()};
@@ -964,40 +1057,21 @@ $('#pk').onclick=e=>{const d=e.target.closest('[data-m]');if(!d)return;const m=+
 function audition(notes,vel,ms){if(!notes.length)return;initAudio();const T=TIMBRES[V().timbre]||TIMBRES.piano;
   const vs=notes.map(m=>T.start(m,vel));setTimeout(()=>vs.forEach(v=>v.release()),ms)}
 $('#prev').onclick=()=>{const v=sk&&V();if(v&&v.notes.length)audition(v.notes,LEVELS[1],1400)};
-/* TILT THRESHOLD: スライダー+テスト枠(振るとピーク値と、しきい値ラインとの位置関係を表示) */
-$('#vtest').addEventListener('click',()=>ensureMotion(true));
-$('#ts').oninput=e=>{const v=+e.target.value;setF('tt',v);$('#tout').textContent=v+'°/S';$('#vmark').style.left=clamp(v*100/TILT_MAX,0,100)+'%';save()};
-$('#clr').onclick=()=>{releaseTilt(sk.id);setF('notes',[]);apply()};
-$('#pl').onclick=()=>$('#piano').scrollBy({left:-7*WW,behavior:'smooth'});
-$('#pr').onclick=()=>$('#piano').scrollBy({left:7*WW,behavior:'smooth'});
-
-/* 星座セクション: 星座の色・解散(mother側) / 星座ページのリセット・除外(child側) */
+$('#clr').onclick=()=>{if(!sk)return;releaseTilt(sk.id);setF('notes',[]);apply()};
+$('#pl').onclick=()=>$('#piano').scrollBy({left:-7*pianoWW,behavior:'smooth'});
+$('#pr').onclick=()=>$('#piano').scrollBy({left:7*pianoWW,behavior:'smooth'});
+/* 星座ブロック: 色変更 / 解散(mother) / 星座から外す(child)。削除系は2段階タップで確定 */
 let dT;
 $('#cbox').onclick=e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.c){const c=conById(b.dataset.id);if(c){c.color=b.dataset.c;save();refreshAll();syncSheet()}return}
-  if(b.dataset.dis){
-    if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='TAP AGAIN TO CONFIRM';clearTimeout(dT);dT=setTimeout(syncSheet,3000);return}
-    clearTimeout(dT);cons=cons.filter(x=>x.id!==b.dataset.dis);prune();refreshAll();save();syncSheet();scrollPiano();vib(30)}};
+  if(b.dataset.dis||b.dataset.unl){
+    if(!b.classList.contains('armed')){b.classList.add('armed');b._t=b.textContent;b.textContent='TAP AGAIN TO CONFIRM';clearTimeout(dT);dT=setTimeout(()=>{b.classList.remove('armed');b.textContent=b._t},3000);return}
+    clearTimeout(dT);
+    if(b.dataset.dis)cons=cons.filter(x=>x.id!==b.dataset.dis);
+    else{const c=conById(b.dataset.unl);if(c)c.children=c.children.filter(x=>x!==sk.id);pg=null}
+    prune();refreshAll();save();syncSheet();placeSheet();scrollPiano();vib(30)}};
 $('#cbox').oninput=e=>{const i=e.target;if(i.type==='color'&&i.dataset.id){const c=conById(i.dataset.id);if(c){c.color=i.value;save();refreshAll()}}};   // 色選択中は再描画しない
-$('#creset').onclick=()=>{if(pg&&sk.ov[pg]){releaseTilt(sk.id);sk.ov[pg]={};save();syncSheet();scrollPiano();notify('RESET TO NORMAL')}};
-cd.onclick=()=>{
-  if(!cd.classList.contains('armed')){cd.classList.add('armed');cd.textContent='TAP AGAIN TO CONFIRM';clearTimeout(cd._t);cd._t=setTimeout(syncSheet,3000);return}
-  clearTimeout(cd._t);
-  if(pg){const c=conById(pg);if(c)c.children=c.children.filter(x=>x!==sk.id);pg=null}   // childから外れる
-  prune();refreshAll();save();syncSheet();scrollPiano();vib(30)};
-/* 削除: confirm()はiOSのホーム画面アプリ等で無効化されるため使わず、2段階タップで確定 */
-del.onclick=()=>{
-  if(!sk)return;
-  if(!del.classList.contains('armed')){del.classList.add('armed');del.textContent='TAP AGAIN TO DELETE';
-    clearTimeout(armTimer);armTimer=setTimeout(resetDel,3000);return}
-  const id=sk.id;closeSheet();deleteKey(id);vib(30)};
-/* 音色選択画面 */
-$('#timbreBtn').onclick=()=>{const l=$('#plist'),cur=V().timbre;l.innerHTML='';
-  for(const[id,t]of Object.entries(TIMBRES)){const b=document.createElement('button');b.className='row'+(id===cur?' on':'');
-    b.innerHTML=`<span>${t.name}<small>${t.desc}</small></span><span>${id===cur?'✓':''}</span>`;
-    b.onclick=()=>{setF('timbre',id);apply();$('#picker').hidden=true};l.appendChild(b)}
-  $('#picker').hidden=false};
-$('#pback').onclick=()=>$('#picker').hidden=true;
+buildPiano();
 
 /* ===== 起動 ===== */
 ensureCtx();keys.forEach(mk);prune();drawWeb();save();setMode('play');loadRecorded();

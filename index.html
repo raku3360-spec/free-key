@@ -273,6 +273,78 @@ body[data-mode=play] #dock>*{visibility:hidden}
 #urb button{flex:1;border:1px solid rgba(255,255,255,.4);border-radius:4px;font:400 11px var(--mono);letter-spacing:.25em}
 #urb button:disabled{opacity:.3;pointer-events:none}
 #pk .w.sel::after{bottom:18px}
+/* ---- 小型化した鍵盤設定ポップアップ / ドロップダウン ---- */
+#spt{padding:8px 10px 7px;font-size:9px;letter-spacing:.18em}
+#spb{padding:0 10px 9px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}
+#rowSC{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#sheet h3{margin:0 0 4px;font-size:8px;letter-spacing:.24em}
+.ddb{position:relative;width:100%;height:32px;border:1px solid rgba(255,255,255,.3);border-radius:4px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 18px 0 8px;font:400 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;overflow:hidden}
+.ddb::after{content:"▾";position:absolute;right:7px;font-size:9px;color:var(--dim)}
+.ddb.open{border-color:#fff}
+.ddb svg,#ddl svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.2}
+#colB i{width:16px;height:16px;border-radius:50%;background:var(--c,#fff);border:1px solid rgba(255,255,255,.5)}
+.sbtn{width:100%;height:30px;margin-top:9px;border:1px solid rgba(255,255,255,.3);border-radius:4px;font:400 9px var(--mono);letter-spacing:.18em;text-transform:uppercase}
+#secCon{margin-top:9px;padding-top:9px;border-top:1px solid var(--ln)}
+.cico{width:44px;height:44px}
+#sheet .csw button,#sheet .csw label{width:20px;height:20px}
+#sheet .csw button::after{inset:3px}
+#sheet .csw{gap:5px}
+.cinfo{font-size:9px;margin-bottom:6px}
+#sheet .cbh{gap:10px}
+#sheet .cb .danger{height:28px;font-size:8px;margin-top:8px}
+#pgd{padding:7px 0 8px;gap:10px}
+#sheet.big{min-height:300px}
+#oth .oh{padding:8px 10px;font-size:9px}
+#oth .ob{padding:10px}
+#oth .vrow{margin-top:6px}
+#oth .vrow label{display:none}
+#oth .vrow output{width:46px}
+#oth #vtest{height:64px;margin-top:10px}
+#pop.cmp button{padding:8px 11px;font-size:9px;letter-spacing:.1em}
+#dd{position:absolute;z-index:40;background:#000;border:1px solid rgba(255,255,255,.55);border-radius:4px;box-shadow:0 0 18px 4px #000;padding:4px}
+#ddl button{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 10px;border-radius:3px;font:400 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;white-space:nowrap}
+#ddl button.on{background:#fff;color:#000}
+#dd #sw{display:flex;flex-wrap:wrap;gap:6px;width:144px;padding:2px}
+#dd #sw button,#dd #sw label{position:relative;width:24px;height:24px;border-radius:50%;border:1px solid rgba(255,255,255,.3);display:block}
+#dd #sw button::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--c)}
+#dd #sw button.on{border-color:#fff;box-shadow:0 0 0 2px #000 inset}
+#dd #sw label::after{content:"+";position:absolute;inset:0;display:grid;place-items:center;font:300 15px var(--mono)}
+#dd #sw input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+/* ---- 鍵盤の色をポップアップへ / 縁なしの色の円 / 下部領域の拡大 ---- */
+#sheet{border-color:color-mix(in srgb,var(--pc,#fff) 55%,transparent);box-shadow:0 0 30px 8px #000,0 0 24px color-mix(in srgb,var(--pc,#fff) 16%,transparent)}
+#spt{color:color-mix(in srgb,var(--pc,#fff) 75%,#fff);border-bottom-color:color-mix(in srgb,var(--pc,#fff) 28%,transparent)}
+#sheet h3{color:color-mix(in srgb,var(--pc,#fff) 55%,rgba(255,255,255,.5))}
+#sheet .ddb,#sheet .sbtn{border-color:color-mix(in srgb,var(--pc,#fff) 38%,transparent)}
+#sheet .ddb.open{border-color:var(--pc,#fff)}
+#sheet #pgd{border-top-color:color-mix(in srgb,var(--pc,#fff) 28%,transparent)}
+#pgd i{border-color:color-mix(in srgb,var(--pc,#fff) 55%,transparent)}
+#pgd i.on{background:var(--pc,#fff);border-color:var(--pc,#fff)}
+#dd{border-color:color-mix(in srgb,var(--pc,#fff) 55%,transparent)}
+#ddl button.on{background:var(--pc,#fff)}
+#colB i{border:0}
+#dd #sw button,#dd #sw label,#sheet .csw button,#sheet .csw label{border:0;box-shadow:none}
+#dd #sw button::after,#sheet .csw button::after{inset:0}
+#dd #sw button.on,#sheet .csw button.on{box-shadow:0 0 0 2px #000,0 0 0 3px var(--c)}
+#dd #sw label,#sheet .csw label{background:rgba(255,255,255,.12)}
+#app{height:auto;padding-bottom:var(--pb,max(4px,calc(env(safe-area-inset-bottom) - 22px)))}
+#dock{height:46px;margin:0 8px 2px}
+#urb{padding:6px;gap:8px}
+#pk .w{font-size:7px;padding-bottom:3px}
+#pk .w.sel::after{bottom:13px;width:8px;height:8px;margin-left:-4px}
+#pk .b.sel::after{bottom:5px;width:8px;height:8px;margin-left:-4px}
+/* ---- ポップアップの色味を落ち着かせる(鍵盤色を40%だけ混ぜたグレー寄りの色を使用) ---- */
+#sheet,#dd{--pm:color-mix(in srgb,var(--pc,#fff) 40%,#b4b4b4)}
+#sheet{border-color:color-mix(in srgb,var(--pm) 32%,transparent);box-shadow:0 0 30px 8px #000,0 0 18px color-mix(in srgb,var(--pm) 6%,transparent)}
+#spt{color:color-mix(in srgb,var(--pm) 55%,#fff);border-bottom-color:color-mix(in srgb,var(--pm) 18%,transparent)}
+#sheet h3{color:color-mix(in srgb,var(--pm) 35%,rgba(255,255,255,.45))}
+#sheet .ddb,#sheet .sbtn{border-color:color-mix(in srgb,var(--pm) 24%,transparent)}
+#sheet .ddb.open{border-color:color-mix(in srgb,var(--pm) 75%,transparent)}
+#sheet #pgd{border-top-color:color-mix(in srgb,var(--pm) 18%,transparent)}
+#pgd i{border-color:color-mix(in srgb,var(--pm) 40%,transparent)}
+#pgd i.on{background:var(--pm);border-color:var(--pm)}
+#dd{border-color:color-mix(in srgb,var(--pm) 35%,transparent)}
+#ddl button.on{background:var(--pm)}
 </style>
 </head>
 <body data-mode="play">
@@ -285,17 +357,17 @@ body[data-mode=play] #dock>*{visibility:hidden}
     <div id="bbox" hidden></div>
     <div id="marq" hidden></div>
     <div id="pop" hidden></div>
+    <div id="dd" hidden><div id="ddl" hidden></div><div id="sw" hidden></div></div>
     <div id="sheet" hidden>
       <div id="spt"></div>
       <div id="spb">
-        <div class="sp-s"><h3 data-f="type">TYPE</h3><div class="wheelw"><div class="wheel" id="typeW"></div></div></div>
-        <div class="sp-s"><h3 data-f="timbre">SOUND</h3><div class="wheelw"><div class="wheel" id="timbreW"></div></div></div>
-        <div class="sp-s" id="rowSC">
-          <div><h3>SHAPE</h3><div class="wheelw"><div class="wheel" id="shape"></div></div></div>
-          <div><h3 data-f="color">COLOR</h3><div id="sw"></div></div>
+        <div class="g2">
+          <div><h3 data-f="type">TYPE</h3><button class="ddb" id="typeB"></button></div>
+          <div><h3 data-f="timbre">SOUND</h3><button class="ddb" id="timbreB"></button></div>
         </div>
-        <div class="sp-s" id="secCon" hidden><div id="cbox"></div></div>
-        <div class="sp-s"><button class="row" id="otherBtn"><span>OTHER SETTINGS</span><span>›</span></button></div>
+        <div class="g2" id="rowSC"><div><h3>SHAPE</h3><button class="ddb" id="shapeB"></button></div><div><h3>COLOR</h3><button class="ddb" id="colB"><i></i></button></div></div>
+        <div id="secCon" hidden><div id="cbox"></div></div>
+        <button class="sbtn" id="otherBtn">OTHER SETTINGS ›</button>
       </div>
       <div id="pgd" hidden></div>
             <div id="oth" hidden>
@@ -865,7 +937,8 @@ const P=e=>{const X=e.clientX,Y=e.clientY;return rot.m===90?[rot.H-Y,X]:rot.m===
 const loc=e=>{const[lx,ly]=P(e);return[lx-stage.offsetLeft-stage.clientLeft,ly-stage.offsetTop-stage.clientTop]};   // ステージ内ローカル座標
 stage.addEventListener('pointerdown',e=>{
   blurAll();const ke=e.target.closest('.key');
-  if(mode==='edit'&&e.target.closest('#sheet'))return;   // 設定ポップアップ内の操作はステージ側で処理しない
+  if(!e.target.closest('#dd,.ddb'))closeDD();
+  if(mode==='edit'&&e.target.closest('#sheet,#dd'))return;   // 設定ポップアップ内の操作はステージ側で処理しない
   if(mode==='play'){if(ke){const k=get(ke.dataset.id);
       if(k&&E(k).type==='shake'){toggleMute(k);return}          // シェイク鍵盤: タップ=ミュートON/OFF(発音しない)
       initAudio();press(ke,e)}else{emptySet(e.pointerId,true);try{stage.setPointerCapture(e.pointerId)}catch{}}return}
@@ -1003,8 +1076,8 @@ function placePop(){if(pop.hidden||!pop.dataset.tie||sheet.hidden)return;   // �
   const w=pop.offsetWidth,h=pop.offsetHeight,W=stage.clientWidth,cx=sheet.offsetLeft+sheet.offsetWidth/2;
   pop.style.left=clamp(cx,w/2+6,Math.max(w/2+6,W-w/2-6))+'px';pop.style.top=Math.max(4,sheet.offsetTop-h-6)+'px';pop.style.transform='translateX(-50%)'}
 function placeSheet(){if(!sk||sheet.hidden)return;
-  const W=stage.clientWidth,H=stage.clientHeight,pw=Math.min(312,W-16),m=8,RES=50,k=sk;   // RES: 上に載せるボタン列ぶんの高さ
-  sheet.style.width=pw+'px';sheet.style.maxHeight=(H-RES-m)+'px';sheet.style.minHeight=Math.min(380,H-RES-m)+'px';
+  const W=stage.clientWidth,H=stage.clientHeight,pw=Math.min(236,W-16),m=8,RES=42,k=sk;   // RES: 上に載せるボタン列ぶんの高さ
+  sheet.style.width=pw+'px';sheet.style.maxHeight=(H-RES-m)+'px';
   const ph=sheet.offsetHeight,cx=k.x+k.w/2,cy=k.y+k.h/2,pr=k.shape==='dot'?{l:cx-13,t:cy-13,r:cx+13,b:cy+13}:{l:k.x,t:k.y,r:k.x+k.w,b:k.y+k.h};
   const ov=(x,y)=>Math.max(0,Math.min(x+pw,pr.r)-Math.max(x,pr.l))*Math.max(0,Math.min(y+ph,pr.b)-Math.max(y-RES,pr.t));   // ボタン列も含めた領域と鍵盤の重なり
   let best=null,bo=1e12;
@@ -1018,10 +1091,11 @@ function syncSheet(){
   if(!sk)return;
   const v=V(),shk=v.type==='shake',star=pg!=null,pgs=pages(),ov=(star&&sk.ov[pg])||{},c=star?conById(pg):null,mine=consOfMother(sk.id);
   $('#spt').textContent=sk.name+(star?' — '+c.name:'');
+  {const pc=star?c.color:v.color;sheet.style.setProperty('--pc',pc);dd.style.setProperty('--pc',pc)}   // 鍵盤(星座ページは星座)の色をUIに反映
   $('#pgd').hidden=pgs.length<2;$('#pgd').innerHTML=pgs.map((id,i)=>'<i data-i="'+i+'"'+(id===pg?' class="on"':'')+'></i>').join('');
   $('#rowSC').hidden=star;                                                       // 形・色は通常ページのみ(星座ページは星座の色)
   const cb=star?conBlock(c,1):mine.map(x=>conBlock(x,0)).join('');$('#secCon').hidden=!cb;$('#cbox').innerHTML=cb;
-  wheelTo($('#shape'),sk.shape);wheelTo($('#typeW'),v.type);wheelTo($('#timbreW'),v.timbre);
+  $('#typeB').textContent=shk?'TILT':'KEY';$('#timbreB').textContent=TIMBRES[v.timbre].name;$('#shapeB').innerHTML=SHP[sk.shape];$('#colB').style.setProperty('--c',v.color);
   $$('#sw button').forEach(b=>b.classList.toggle('on',b.dataset.c===v.color));$('#cc').value=v.color;
   $('#secTilt').hidden=!shk;$('#onone').hidden=shk;$('#creset').hidden=!star;
   $('#ts').value=v.tt;$('#tout').textContent=v.tt+'°/S';$('#vmark').style.left=clamp(v.tt*100/TILT_MAX,0,100)+'%';$('#vfill').style.width='0%';
@@ -1029,10 +1103,10 @@ function syncSheet(){
   $$('#sheet h3[data-f]').forEach(h=>h.classList.toggle('ov',star&&h.dataset.f.split(',').some(f=>f in ov)));   // ●=この星座で上書き中の項目
   syncPiano()}
 const apply=()=>{place(sk);updateBox();save();syncSheet()};
-function openSheet(k){releaseTilt();sk=k;pg=null;otherOn=false;$('#oth').hidden=true;sheet.hidden=false;syncSheet();placeSheet();scrollPiano()}
-function closeSheet(){if(!sk&&sheet.hidden)return;releaseTilt();blurAll();sheet.hidden=true;$('#oth').hidden=true;sk=null;pg=null;otherOn=false;syncPiano()}
+function openSheet(k){releaseTilt();sk=k;pg=null;otherOn=false;$('#oth').hidden=true;sheet.classList.remove('big');closeDD();sheet.hidden=false;syncSheet();placeSheet();scrollPiano()}
+function closeSheet(){closeDD();if(!sk&&sheet.hidden)return;sheet.classList.remove('big');releaseTilt();blurAll();sheet.hidden=true;$('#oth').hidden=true;sk=null;pg=null;otherOn=false;syncPiano()}
 /* ページ切替: 下のドット(タップ) / 横スワイプ。通常 → 星座A → 星座B → … */
-function goTo(i){const p=pages();if(i<0||i>=p.length||p[i]===pg)return;releaseTilt();pg=p[i];syncSheet();placeSheet();scrollPiano();
+function goTo(i){const p=pages();if(i<0||i>=p.length||p[i]===pg)return;releaseTilt();pg=p[i];closeDD();syncSheet();placeSheet();scrollPiano();
   $('#spb').animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'})}
 const goPage=d=>{const p=pages();if(p.length<2)return;goTo((p.indexOf(pg)+d+p.length)%p.length)};
 $('#pgd').onclick=e=>{const i=e.target.closest('i');if(i)goTo(+i.dataset.i)};
@@ -1043,16 +1117,20 @@ sheet.addEventListener('touchend',e=>{if(!sw0)return;const[x,y]=P(e.changedTouch
   if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.8)goPage(dx<0?1:-1)},{passive:true});
 sheet.addEventListener('touchcancel',()=>{sw0=null},{passive:true});
 
-/* スクロール式セレクタ: 現在の項目だけを表示 → 縦スクロール(またはタップで次へ)で選択 */
-const WH=44;
-function mkWheel(w,items,fn){w._it=items;w._v=null;
-  w.innerHTML=items.map(it=>`<div class="wi">${it.h}</div>`).join('');let t;
-  w.addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(()=>{const it=w._it[clamp(Math.round(w.scrollTop/WH),0,w._it.length-1)];if(it&&it.v!==w._v)fn(it.v)},110)},{passive:true});
-  w.addEventListener('click',()=>{if(w._it.length<2)return;const i=w._it.findIndex(x=>x.v===w._v);w.scrollTo({top:((i+1)%w._it.length)*WH,behavior:'smooth'})})}
-function wheelTo(w,v){w._v=v;const i=Math.max(0,w._it.findIndex(x=>x.v===v));if(Math.round(w.scrollTop/WH)!==i)w.scrollTop=i*WH}
+/* ドロップダウン: ボタンをタップ → すぐ下に選択肢 → もう一度タップして決定(外をタップで閉じる) */
+const dd=$('#dd'),ddl=$('#ddl'),ddsw=$('#sw');let ddBtn=null;
+function closeDD(){if(dd.hidden)return;dd.hidden=true;if(ddBtn)ddBtn.classList.remove('open');ddBtn=null}
+function openDD(btn,kind,items,cur,fn){
+  if(!dd.hidden&&ddBtn===btn){closeDD();return}
+  closeDD();ddBtn=btn;btn.classList.add('open');ddl.hidden=kind!=='list';ddsw.hidden=kind!=='color';
+  if(kind==='list'){ddl.innerHTML='';items.forEach(it=>{const b=document.createElement('button');b.className=it.v===cur?'on':'';b.innerHTML=it.h;b.onclick=()=>{closeDD();fn(it.v)};ddl.appendChild(b)})}
+  dd.style.minWidth=btn.offsetWidth+'px';dd.hidden=false;
+  const sr=stage.getBoundingClientRect(),br=btn.getBoundingClientRect(),W=stage.clientWidth,H=stage.clientHeight,h=dd.offsetHeight;
+  let y=br.bottom-sr.top+3;if(y+h>H-4)y=br.top-sr.top-h-3;                          // 下に収まらなければ上に出す
+  dd.style.left=clamp(br.left-sr.left,4,Math.max(4,W-dd.offsetWidth-4))+'px';dd.style.top=Math.max(4,y)+'px'}
 /* その他の設定: 現状は TILT のしきい値のみ(項目は今後ここに追加) */
-$('#otherBtn').onclick=()=>{otherOn=true;$('#oth').hidden=false;syncSheet();if(V().type==='shake')ensureMotion(true)};
-$('#oback').onclick=()=>{otherOn=false;releaseTilt();$('#oth').hidden=true};
+$('#otherBtn').onclick=()=>{otherOn=true;closeDD();$('#oth').hidden=false;sheet.classList.add('big');placeSheet();syncSheet();if(V().type==='shake')ensureMotion(true)};
+$('#oback').onclick=()=>{otherOn=false;releaseTilt();$('#oth').hidden=true;sheet.classList.remove('big');placeSheet()};
 $('#vtest').addEventListener('click',()=>ensureMotion(true));
 $('#ts').oninput=e=>{const v=+e.target.value;setF('tt',v);$('#tout').textContent=v+'°/S';$('#vmark').style.left=clamp(v*100/TILT_MAX,0,100)+'%';save()};
 $('#creset').onclick=()=>{if(pg&&sk.ov[pg]){releaseTilt(sk.id);sk.ov[pg]={};save();syncSheet();scrollPiano();notify('RESET TO NORMAL')}};
@@ -1065,10 +1143,11 @@ function setShape(v){if(pg||!sk)return;sk.shape=v;
   else if(v==='dot'){const s=Math.max(MIN_SIZE,Math.min(sk.w,sk.h,DOT_PAD)),cx=sk.x+sk.w/2,cy=sk.y+sk.h/2;   // 中心を保って当たり判定を縮小
     sk.w=sk.h=s;sk.x=clamp(cx-s/2,0,stage.clientWidth-s);sk.y=clamp(cy-s/2,0,stage.clientHeight-s)}
   apply()}
-mkWheel($('#shape'),Object.keys(SHP).map(v=>({v,h:SHP[v]})),setShape);
-mkWheel($('#typeW'),[{v:'key',h:'KEY'},{v:'shake',h:'TILT'}],val=>{if(!sk)return;releaseTilt(sk.id);setF('type',val);apply()});   // TILTのセンサー許可は次のタップ/「その他の設定」で要求
-mkWheel($('#timbreW'),Object.entries(TIMBRES).map(([id,t])=>({v:id,h:t.name})),val=>{if(!sk)return;setF('timbre',val);apply()});
-$('#sw').onclick=e=>{const b=e.target.closest('button');if(b){setF('color',b.dataset.c);apply()}};
+$('#typeB').onclick=()=>sk&&openDD($('#typeB'),'list',[{v:'key',h:'KEY'},{v:'shake',h:'TILT'}],V().type,val=>{releaseTilt(sk.id);setF('type',val);apply()});   // TILTのセンサー許可は次のタップ/「その他の設定」で要求
+$('#timbreB').onclick=()=>sk&&openDD($('#timbreB'),'list',Object.entries(TIMBRES).map(([id,t])=>({v:id,h:t.name})),V().timbre,val=>{setF('timbre',val);apply()});
+$('#shapeB').onclick=()=>sk&&openDD($('#shapeB'),'list',Object.keys(SHP).map(v=>({v,h:SHP[v]+v})),sk.shape,setShape);
+$('#colB').onclick=()=>sk&&openDD($('#colB'),'color');
+$('#sw').onclick=e=>{const b=e.target.closest('button');if(b){setF('color',b.dataset.c);apply();closeDD()}};
 $('#cc').oninput=e=>{setF('color',e.target.value);apply()};
 $('#pk').onclick=e=>{const d=e.target.closest('[data-m]');if(!d||!sk)return;const m=+d.dataset.m,n=[...V().notes],i=n.indexOf(m);
   if(i>=0)n.splice(i,1);                                     // 全部外せば未設定に戻る

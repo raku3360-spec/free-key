@@ -47,8 +47,8 @@ body[data-mode=edit] #mode .dot{background:var(--ac);box-shadow:0 0 8px var(--ac
 body[data-mode=edit] #stage{border-color:rgba(143,208,255,.6);
   background:radial-gradient(circle at 0 0,rgba(143,208,255,.28) 1px,transparent 1.4px) 0 0/28px 28px,#000}
 #web{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
-.edge{stroke:rgba(255,255,255,.17);stroke-width:1;vector-effect:non-scaling-stroke;transition:stroke 1.4s ease-out}
-.edge.lit{stroke:#fff;stroke-width:1.5;transition:none}
+.edge{stroke:color-mix(in srgb,var(--lc,#fff) 24%,transparent);stroke-width:1;vector-effect:non-scaling-stroke;transition:stroke .45s ease-out}
+.edge.lit{stroke:var(--lc,#fff);stroke-width:1.5;transition:none}
 body[data-mode=edit] .edge{stroke-dasharray:2 5}
 #hint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:rgba(255,255,255,.35);font-size:10px;line-height:2;padding:40px;pointer-events:none;white-space:pre-line}
 .key{position:absolute;z-index:1;touch-action:none;background:#000;border:1px solid color-mix(in srgb,var(--c) 75%,transparent)}
@@ -161,15 +161,15 @@ html{-webkit-text-size-adjust:100%}
 #bbox .h{border-radius:0}
 /* 星座: mother(二重リング) / リンク操作 / 粒子 / 設定画面のページャ */
 .key.mom{box-shadow:0 0 0 4px #000,0 0 0 5px color-mix(in srgb,var(--c) 40%,transparent)}
-.key.mom.cn{box-shadow:0 0 0 4px #000,0 0 0 5px var(--c),0 0 14px 4px color-mix(in srgb,var(--c) 35%,transparent)}
+.key.mom.cn{box-shadow:0 0 0 4px #000,0 0 0 5px var(--mc,var(--c)),0 0 14px 4px color-mix(in srgb,var(--mc,var(--c)) 35%,transparent)}
 .key.dot.mom,.key.dot.mom.cn{box-shadow:none}
 .key.dot.mom .n{box-shadow:0 0 0 3px #000,0 0 0 4px color-mix(in srgb,var(--c) 60%,transparent)}
-.key.dot.mom.cn .n{box-shadow:0 0 0 3px #000,0 0 0 4px var(--c),0 0 10px 3px var(--c)}
+.key.dot.mom.cn .n{box-shadow:0 0 0 3px #000,0 0 0 4px var(--mc,var(--c)),0 0 10px 3px var(--mc,var(--c))}
 .key.ltg{outline:1px dashed var(--ac);outline-offset:4px}
-.pt{fill:#fff;filter:drop-shadow(0 0 4px #fff)}
-.arr{fill:rgba(255,255,255,.35);display:none;transition:fill 1.4s ease-out}
+.pt{fill:var(--lc,#fff);filter:drop-shadow(0 0 4px var(--lc,#fff))}
+.arr{fill:color-mix(in srgb,var(--lc,#fff) 45%,transparent);display:none;transition:fill .45s ease-out}
 body[data-mode=edit] .arr{display:block}
-.arr.lit{fill:#fff;transition:none}
+.arr.lit{fill:var(--lc,#fff);transition:none}
 .rb{stroke:var(--ac);stroke-width:1;stroke-dasharray:3 4;vector-effect:non-scaling-stroke}
 #pager{flex:none;display:flex;align-items:center;justify-content:space-between;height:58px;padding:0 16px;border-bottom:1px solid var(--ln)}
 #pager button{width:60px;height:42px;border:1px solid rgba(255,255,255,.28);border-radius:4px;font-size:14px}
@@ -181,6 +181,16 @@ body[data-mode=edit] .arr{display:block}
 #pgd i.on{background:#fff;border-color:#fff}
 h3.ov::after{content:" ●";color:var(--ac)}
 .cinfo{font:400 12px/1.6 var(--mono);letter-spacing:.14em;margin-bottom:12px;text-transform:uppercase}
+.csw{display:flex;flex-wrap:wrap;gap:10px}
+.csw button,.csw label{position:relative;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.3);display:block}
+.csw button::after{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--c)}
+.csw button.on{border-color:#fff;box-shadow:0 0 0 3px #000 inset}
+.csw label::after{content:"+";position:absolute;inset:0;display:grid;place-items:center;font:300 20px var(--mono)}
+.csw input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.cb{margin-bottom:20px}.cb .danger{margin-top:12px;height:48px}
+.cdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px}
+body[data-mode=edit] .edge:not(.lit){stroke:color-mix(in srgb,var(--lc,#fff) 75%,transparent)}
+body[data-mode=edit] .arr:not(.lit){fill:color-mix(in srgb,var(--lc,#fff) 85%,transparent)}
 </style>
 </head>
 <body data-mode="play">
@@ -203,8 +213,8 @@ h3.ov::after{content:" ●";color:var(--ac)}
   <header><h2 id="hname">EDIT PAD</h2><button id="done" class="pri">DONE</button></header>
   <div id="pager" hidden><button id="pgp">‹</button><div id="pgc"><div id="pgn"></div><div id="pgd"></div></div><button id="pgx">›</button></div>
   <div class="body" id="sbody">
-    <section id="secCon" hidden><h3>CONSTELLATION</h3><div class="cinfo" id="cinfo"></div>
-      <div class="seg" id="cmode"><button data-v="moment">MOMENT</button><button data-v="toggle">TOGGLE</button></div>
+    <section id="secCon" hidden><h3>CONSTELLATION</h3>
+      <div id="cbox"></div>
       <div class="vh" id="cmh"></div>
       <div style="display:flex;gap:8px;margin-top:14px"><button class="sm" id="creset">RESET TO NORMAL</button></div>
       <button class="danger" id="cdanger" style="margin-top:14px"></button></section>
@@ -556,43 +566,65 @@ const stage=$('#stage'),pop=$('#pop'),bbox=$('#bbox'),mq=$('#marq'),web=$('#web'
 /* ===== 星座(Constellation): mother → child =====
    cons=[{id,name,mother,children:[id..],mode:'moment'|'toggle'}] / child側の鍵盤は k.ov[星座id]={変更した項目だけ} を持つ
    発動中の星座の上書きを発動順に重ねたものが、その鍵盤の「有効な設定」E(k) */
-const cst=new Map();let conSeq=[],lastTap={id:null,t:0};          // cst: 星座id→{on,held} / conSeq: 発動中の星座(発動順)
-const conOf=id=>cons.find(c=>c.mother===id),conById=id=>cons.find(c=>c.id===id),cOn=id=>!!(cst.get(id)&&cst.get(id).on);
+const cst=new Map();let conSeq=[],lastTap={id:null,t:0};const lastLink=new Map(),mstep=new Map();   // mstep: motherごとの現在位置(0=通常 / n=n番目の星座)   // cst: 発動中の星座id / lastLink: motherごとに直前に繋いだ星座
+const consOfMother=id=>cons.filter(c=>c.mother===id),conById=id=>cons.find(c=>c.id===id),cOn=id=>!!cst.get(id);
 const kcx=k=>k.x+k.w/2,kcy=k=>k.y+k.h/2;
+function edgeOff(c,id){                                            // 同じペアに複数の星座がある時、線・粒子を平行にずらして重ならないようにする
+  const pk=(a,b)=>a<b?a+'|'+b:b+'|'+a,key=pk(c.mother,id),grp=[];
+  const play=mode==='play';                                          // 演奏中: 同じ向きのペアは1本に統合(向きが逆なら平行) / 編集中: 星座ごとに平行
+  cons.forEach(x=>x.children.forEach(ch=>{if(pk(x.mother,ch)===key){const g=play?x.mother+'>'+ch:x.id+'|'+ch;if(!grp.includes(g))grp.push(g)}}));
+  const i=grp.indexOf(play?c.mother+'>'+id:c.id+'|'+id),n=grp.length;if(n<2)return[0,0];
+  const lo=get(c.mother<id?c.mother:id),hi=get(c.mother<id?id:c.mother);if(!lo||!hi)return[0,0];
+  const dx=kcx(hi)-kcx(lo),dy=kcy(hi)-kcy(lo),L=Math.hypot(dx,dy)||1,o=(i-(n-1)/2)*8;return[-dy/L*o,dx/L*o]}
 const E=k=>Object.assign({},k,...conSeq.map(id=>k.ov&&k.ov[id]));
-function prune(){                                                  // 壊れた参照・孤立した星座・不要な上書きを掃除
-  cons=cons.filter(c=>{c.children=[...new Set(c.children||[])].filter(id=>id!==c.mother&&get(id));return get(c.mother)&&c.children.length});
-  const seenM=new Set();cons=cons.filter(c=>!seenM.has(c.mother)&&seenM.add(c.mother));   // motherは1星座のみ
+const newConColor=()=>PRESETS.find(p=>!cons.some(c=>c.color===p))||PRESETS[Math.random()*PRESETS.length|0];
+function prune(){                                                  // 壊れた参照・孤立した星座・不要な上書きを掃除(motherは複数星座を持てる)
+  cons=cons.filter(c=>{c.children=[...new Set(c.children||[])].filter(id=>id!==c.mother&&get(id));if(!c.color)c.color='#ffffff';delete c.mode;return get(c.mother)&&c.children.length});
   keys.forEach(k=>{if(!k.ov||typeof k.ov!=='object')k.ov={};
     for(const id of Object.keys(k.ov))if(!cons.some(c=>c.id===id&&c.children.includes(k.id)))delete k.ov[id]});
-  [...cst.keys()].forEach(id=>{if(!conById(id))cst.delete(id)});conSeq=conSeq.filter(id=>conById(id))}
+  [...cst.keys()].forEach(id=>{if(!conById(id))cst.delete(id)});[...mstep.keys()].forEach(id=>{if((mstep.get(id)||0)>consOfMother(id).length)mstep.delete(id)});conSeq=conSeq.filter(id=>conById(id))}
 function refreshAll(){keys.forEach(k=>place(k,1));drawWeb()}
 function conRefresh(c){[c.mother,...c.children].forEach(id=>{const k=get(id);if(k)place(k,1)});refreshLit()}
-function conSet(c,on){let s=cst.get(c.id);if(!s)cst.set(c.id,s={on:false,held:0});
-  if(s.on===on)return;s.on=on;conSeq=conSeq.filter(x=>x!==c.id);if(on)conSeq.push(c.id);conRefresh(c)}
-function conDown(c){let s=cst.get(c.id);if(!s)cst.set(c.id,s={on:false,held:0});
-  s.held++;fireParticles(c);conSet(c,c.mode==='toggle'?!s.on:true)}
-function conUp(c){const s=cst.get(c.id);if(!s)return;s.held=Math.max(0,s.held-1);if(c.mode!=='toggle'&&!s.held)conSet(c,false)}
-function conReset(){cst.clear();conSeq=[];keys.forEach(k=>place(k,1));refreshLit()}
+function conSet(c,on){if(!!cst.get(c.id)===on)return;
+  if(on)cons.forEach(o=>{if(o!==c&&cOn(o.id)&&o.children.some(id=>c.children.includes(id)))conSet(o,false)});   // 同じchildを持つ発動中の星座はオフ(後から発動した方が残る)
+  if(on)cst.set(c.id,1);else cst.delete(c.id);
+  conSeq=conSeq.filter(x=>x!==c.id);if(on)conSeq.push(c.id);conRefresh(c)}
+function advance(mid){const list=consOfMother(mid);if(!list.length)return;   // 発音ごとに 通常→星座1→星座2→…→通常
+  let st=mstep.get(mid)||0;if(st>list.length)st=0;                 // 位置はmother自身が記憶(他の星座の重複ルールでオフになっても順番は崩れない)
+  if(st>0)conSet(list[st-1],false);
+  st=(st+1)%(list.length+1);mstep.set(mid,st);
+  if(st>0){conSet(list[st-1],true);fireParticles(list[st-1])}}
+function conReset(){cst.clear();mstep.clear();conSeq=[];keys.forEach(k=>place(k,1));refreshLit()}
 /* motherを押した時: 星座線に沿って粒子(+尾)がchildへ走る */
 function fireParticles(c){const m=get(c.mother);if(!m)return;
   c.children.forEach(id=>{const t=get(id);if(!t)return;
-    const x1=kcx(m),y1=kcy(m),x2=kcx(t),y2=kcy(t),dur=clamp(Math.hypot(x2-x1,y2-y1)*2,650,1400),t0=performance.now();
+    const[ox,oy]=edgeOff(c,id),x1=kcx(m)+ox,y1=kcy(m)+oy,x2=kcx(t)+ox,y2=kcy(t)+oy,dur=clamp(Math.hypot(x2-x1,y2-y1)*2,650,1400),t0=performance.now();
     const ps=[[0,3.8],[50,2.8],[100,1.9]].map(([lag,r])=>{const p=document.createElementNS(NS,'circle');
-      p.setAttribute('r',r);p.setAttribute('class','pt');p.setAttribute('cx',x1);p.setAttribute('cy',y1);p.style.opacity=lag?.55-lag/400:1;p.style.visibility=lag?'hidden':'visible';web.appendChild(p);return{p,lag}});
+      p.setAttribute('r',r);p.setAttribute('class','pt');p.style.setProperty('--lc',c.color);p.setAttribute('cx',x1);p.setAttribute('cy',y1);p.style.opacity=lag?.55-lag/400:1;p.style.visibility=lag?'hidden':'visible';web.appendChild(p);return{p,lag}});
     const step=now=>{let alive=0;
       ps.forEach(o=>{const u=clamp((now-t0-o.lag)/dur,0,1),e=u+.6*Math.sin(6.2832*u)/6.2832;   // 速度 ∝ 1+.6cos(2πu): 出だし速め→中央付近でゆるやか→再び加速(変化はなめらか)
        
         o.p.setAttribute('cx',x1+(x2-x1)*e);o.p.setAttribute('cy',y1+(y2-y1)*e);o.p.style.visibility=now-t0<o.lag?'hidden':'visible';if(u<1)alive=1});
       if(alive)requestAnimationFrame(step);else{ps.forEach(o=>o.p.remove());ringFx(els.get(id))}};
     requestAnimationFrame(step)})}
+function addChild(c,t){c.children.push(t.id);t.ov=t.ov||{};t.ov[c.id]={}}
+function newCon(m){const c={id:'c'+Date.now().toString(36)+(uidN++).toString(36),name:newStar(),mother:m.id,children:[],color:newConColor()};cons.push(c);return c}
+/* 繋いだ直後に星座選択ポップアップを出す。何も選ばなければ「直前に繋いだ星座」に繋がったまま(初めてなら新しい星座) */
 function addLink(m,t){                                             // m=mother, t=child
-  let c=conOf(m.id);
-  if(c&&c.children.includes(t.id)){notify('ALREADY LINKED');return}
-  if(!c){c={id:'c'+Date.now().toString(36)+(uidN++).toString(36),name:newStar(),mother:m.id,children:[],mode:'moment'};cons.push(c)}
-  c.children.push(t.id);t.ov=t.ov||{};t.ov[c.id]={};
-  save();refreshAll();vib([10,40,10]);notify('CONSTELLATION · '+c.name.toUpperCase(),1600);
-  [m,t].forEach(k=>ringFx(els.get(k.id)))}
+  const mine=consOfMother(m.id);
+  let c=mine.find(x=>x.id===lastLink.get(m.id))||mine[mine.length-1];
+  if(!c||c.children.includes(t.id))c=newCon(m);                    // 直前の星座に既に同じペアがあれば新しい星座で繋ぐ(同一ペアで複数星座OK)
+  addChild(c,t);
+  lastLink.set(m.id,c.id);save();refreshAll();vib([10,40,10]);[m,t].forEach(k=>ringFx(els.get(k.id)));
+  if(!mine.length){notify('CONSTELLATION · '+c.name.toUpperCase(),1600);return}   // 初めての星座: 選択肢なし
+  const fresh=!mine.includes(c);
+  const pick=nc=>{
+    if(nc===c||(!nc&&fresh))return;
+    if(nc&&nc.children.includes(t.id)){notify('ALREADY IN '+nc.name.toUpperCase(),1600);return}
+    c.children=c.children.filter(x=>x!==t.id);                     // いま繋いだ星座から選んだ星座へ付け替え
+    if(!nc)nc=newCon(m);
+    addChild(nc,t);lastLink.set(m.id,nc.id);prune();save();refreshAll();vib(15);notify('CONSTELLATION · '+nc.name.toUpperCase(),1600)};
+  showPop(kcx(t),kcy(t)+t.h/2+10,[...mine.map(x=>({t:(x===c?'◉ ':x.children.includes(t.id)?'✓ ':'')+x.name,c:x.color,fn:()=>pick(x)})),{t:(fresh?'◉ ':'')+'+ NEW CONSTELLATION',sub:1,fn:()=>pick(null)}],true,1)}
 function hitKey(x,y,ex){for(let i=keys.length-1;i>=0;i--){const k=keys[i];if(k.id===ex)continue;
   if(x<k.x||x>k.x+k.w||y<k.y||y>k.y+k.h)continue;
   if(k.shape!=='rect'){const rx=k.w/2,ry=k.h/2,dx=(x-k.x-rx)/rx,dy=(y-k.y-ry)/ry;if(dx*dx+dy*dy>1)continue}
@@ -614,13 +646,19 @@ function drawWeb(){
         l.setAttribute('class','edge');a.setAttribute('class','arr');a.setAttribute('d','M6 0L-4 4L-4 -4Z');web.appendChild(l);web.appendChild(a);
         o={l,a,c:c.id};lines.set(key,o)}
       o.m=c.mother;o.t=id;
-      const ax=kcx(m),ay=kcy(m),bx=kcx(t),by=kcy(t);
+      const[ox,oy]=edgeOff(c,id),ax=kcx(m)+ox,ay=kcy(m)+oy,bx=kcx(t)+ox,by=kcy(t)+oy;
       o.l.setAttribute('x1',ax);o.l.setAttribute('y1',ay);o.l.setAttribute('x2',bx);o.l.setAttribute('y2',by);
       o.a.setAttribute('transform',`translate(${ax+(bx-ax)*.6} ${ay+(by-ay)*.6}) rotate(${Math.atan2(by-ay,bx-ax)*180/Math.PI})`)})});
   lines.forEach((o,key)=>{if(!seen.has(key)){o.l.remove();o.a.remove();lines.delete(key)}});
   refreshLit()}
-function refreshLit(){lines.forEach(o=>{const lit=(els.get(o.m)?._n>0)||(els.get(o.t)?._n>0)||cOn(o.c);
-  o.l.classList.toggle('lit',lit);o.a.classList.toggle('lit',lit)})}
+function refreshLit(){
+  const play=mode==='play',reps=new Map();                         // 演奏中: 同じ向きのペアは代表1本だけ表示(発動中の星座を優先)
+  if(play)lines.forEach(o=>{const k=o.m+'>'+o.t,cur=reps.get(k);if(!cur||(cOn(o.c)&&!cOn(cur.c)))reps.set(k,o)});
+  lines.forEach(o=>{const on=cOn(o.c),c=conById(o.c)||{},show=!play||reps.get(o.m+'>'+o.t)===o,
+    col=play?(on?c.color||'#fff':'#fff'):(c.color||'#fff'),         // 演奏中は発動中のみ星座の色 / 編集中は常に星座の色
+    lit=play?on:(on||(els.get(o.m)?._n>0)||(els.get(o.t)?._n>0));   // 演奏中: 発動中の星座の線だけ光る(押しただけでは光らない)
+    o.l.style.display=o.a.style.display=show?'':'none';
+    o.l.style.setProperty('--lc',col);o.a.style.setProperty('--lc',col);o.l.classList.toggle('lit',lit);o.a.classList.toggle('lit',lit)})}
 
 /* ===== 描画 ===== */
 function mk(k){if(!['circle','rect','dot'].includes(k.shape))k.shape='circle';if(!Array.isArray(k.notes))k.notes=[];if(typeof k.label!=='string')k.label='';k.vm=k.vm==='fixed'?'fixed':'touch';k.vt=clamp(+k.vt>=0?+k.vt:50,0,100);k.vl=(k.vl??100)>=70?100:0;delete k.vs;
@@ -629,10 +667,11 @@ function mk(k){if(!['circle','rect','dot'].includes(k.shape))k.shape='circle';if
   const e=document.createElement('div');e.dataset.id=k.id;e._n=0;
   e.innerHTML='<div class="g"></div><i class="n"></i><div class="lbl"></div>';
   stage.appendChild(e);els.set(k.id,e);place(k)}
-function place(k,nw){const e=els.get(k.id);if(!e)return;const f=E(k),mc=conOf(k.id);   // 見た目は「有効な設定」(発動中の星座を反映)
-  e.className='key '+k.shape+(f.type==='shake'?' shake':'')+(f.type==='shake'&&k.mute?' muted':'')+(e._n>0?' on':'')+(f.notes.length?'':' unset')+(mc?' mom'+(cOn(mc.id)?' cn':''):'')+(multi.includes(k.id)?' msel':'')+(sel===k.id?' sel':'');
+function place(k,nw){const e=els.get(k.id);if(!e)return;const f=E(k),ml=consOfMother(k.id);   // 見た目は「有効な設定」(発動中の星座を反映)
+  e.className='key '+k.shape+(f.type==='shake'?' shake':'')+(f.type==='shake'&&k.mute?' muted':'')+(e._n>0?' on':'')+(f.notes.length?'':' unset')+(ml.length?' mom'+(ml.some(c=>cOn(c.id))?' cn':''):'')+(multi.includes(k.id)?' msel':'')+(sel===k.id?' sel':'');
   Object.assign(e.style,{left:k.x+'px',top:k.y+'px',width:k.w+'px',height:k.h+'px'});
-  e.style.setProperty('--c',f.color);e.querySelector('.lbl').textContent=k.name;/* .ringが末尾に追加されるためlastChildは使わない */if(!nw)drawWeb()}
+  e.style.setProperty('--c',f.color);{const ac=ml.find(c=>cOn(c.id));e.style.setProperty('--mc',ac?ac.color:'')}   // motherのリング色=発動中の星座の色
+  e.querySelector('.lbl').textContent=k.name;/* .ringが末尾に追加されるためlastChildは使わない */if(!nw)drawWeb()}
 function hint(){const h=$('#hint');h.hidden=keys.length>0;
   h.textContent=mode==='edit'?'TAP ANYWHERE\nTO ADD A PAD\n\nHOLD + DRAG\nTO SELECT':'HOLD PLAY BUTTON\nTO ENTER EDIT MODE'}
 function updateBox(){const k=sel&&mode==='edit'?get(sel):null;els.forEach((e,id)=>e.classList.toggle('sel',id===sel));
@@ -656,7 +695,7 @@ const blurAll=()=>{const a=document.activeElement;if(a&&a!==document.body&&a.blu
 
 /* ===== ポップアップ ===== */
 function showPop(x,y,items,below,col){pop.textContent='';pop.style.flexDirection=col?'column':'row';pop.classList.toggle('cmp',items.length>2);
-  items.forEach(it=>{const b=document.createElement('button');b.textContent=it.t;b.className=(it.sub?'sub ':'')+(it.d?'dng':'');b._fn=it.fn;pop.appendChild(b)});
+  items.forEach(it=>{const b=document.createElement('button');b.textContent=it.t;b.className=(it.sub?'sub ':'')+(it.d?'dng':'');b._fn=it.fn;if(it.c)b.style.borderColor=it.c;pop.appendChild(b)});
   pop.hidden=false;const w=pop.offsetWidth,h=pop.offsetHeight,W=stage.clientWidth,H=stage.clientHeight;   // 上下左右とも画面内に収める
   pop.style.left=clamp(x,w/2+6,Math.max(w/2+6,W-w/2-6))+'px';
   pop.style.top=clamp(below?y:y-h,6,Math.max(6,H-h-6))+'px';
@@ -666,7 +705,7 @@ pop.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
 
 /* ===== モード切替(長押し) ===== */
 function setMode(m){mode=m;document.body.dataset.mode=m;releaseTilt();blurAll();mq.hidden=true;
-  active.forEach(dropA);active.clear();conReset();
+  active.forEach(dropA);active.clear();conReset();drawWeb();
   hidePop();select(null);$('#modeName').textContent=m==='edit'?'EDIT':'PLAY';updateInfo();hint()}
 const mb=$('#mode');let mt;
 mb.addEventListener('pointerdown',e=>{mb.setPointerCapture(e.pointerId);mb.classList.add('hold');
@@ -675,12 +714,12 @@ mb.addEventListener('pointerdown',e=>{mb.setPointerCapture(e.pointerId);mb.class
 
 /* ===== 演奏 ===== */
 function press(ke,e){const k0=get(ke.dataset.id);if(!k0)return;
-  const c=conOf(k0.id),k=E(k0);if(!k.notes.length&&!c)return;        // 音程未設定でもmotherなら星座を発動できる
+  const hasC=consOfMother(k0.id).length>0,k=E(k0);if(!k.notes.length&&!hasC)return;        // 音程未設定でもmotherなら星座を発動できる
   const t0=performance.now(),pe=snap(e);
   ke.setPointerCapture(e.pointerId);ke._n++;ke.classList.add('on');
   const r=document.createElement('i');r.className='ring';r.onanimationend=()=>r.remove();ke.appendChild(r);
-  const a={t:'play',ke,voices:[],dead:0,con:c||null};active.set(e.pointerId,a);refreshLit();
-  if(c)conDown(c);                                       // mother: 星座を発動(moment=押している間 / toggle=押すたびに反転)
+  const a={t:'play',ke,voices:[],dead:0};active.set(e.pointerId,a);refreshLit();
+  if(hasC)advance(k0.id);                                // mother: 発音ごとに 通常→星座1→星座2→…→通常
   setTimeout(()=>{                                       // 接地面積の増加(touchmove)を拾うため VEL_WAIT ms 待つ
     if(a.voices===null)return;
     const v=estVel(pe,k,{t:t0,tq:nearTouch(pe,t0)}),T=TIMBRES[k.timbre]||TIMBRES.piano;
@@ -689,10 +728,10 @@ function press(ke,e){const k0=get(ke.dataset.id);if(!k0)return;
     if(!k.notes.length)return;
     flash='VEL '+(estVel.lv?'STRONG':'WEAK')+(estVel.src?' · '+estVel.src:k.vm!=='fixed'?' · NO AREA DATA':'');updateInfo();clearTimeout(press._t);press._t=setTimeout(()=>{flash='';updateInfo()},900)},VEL_WAIT)}
 function dropA(a){if(a.timer)clearTimeout(a.timer);                 // 進行中の操作を安全に終了
-  if(a.t==='play')releaseKey(a);else if(a.t==='ctrig')conUp(a.con);
+  if(a.t==='play')releaseKey(a);
   else if(a.t==='link'){a.rb.remove();els.forEach(x=>x.classList.remove('ltg'))}else stopVoices(a)}
 function stopVoices(a){if(a.voices){a.voices.forEach(v=>v.release());a.voices=null}}
-function releaseKey(a){a.dead=1;if(a.con){const c=a.con;a.con=null;conUp(c)}if(--a.ke._n<=0){a.ke._n=0;a.ke.classList.remove('on')}(a.voices||[]).forEach(v=>v.release());refreshLit()}
+function releaseKey(a){a.dead=1;if(--a.ke._n<=0){a.ke._n=0;a.ke.classList.remove('on')}(a.voices||[]).forEach(v=>v.release());refreshLit()}
 
 /* ===== TILT鍵盤(左右ロールの角速度) =====
    端末を縦に持ち、左右に傾ける回転(DeviceMotion rotationRate.gamma / 横画面時はbeta)だけを見る。
@@ -735,7 +774,7 @@ function onOrient(e){if(mo.rr)return;                      // 代替: 角度の�
 function tiltTargets(){
   if(!$('#sheet').hidden){const v=sk&&V();return v&&v.type==='shake'&&v.notes.length&&els.get(sk.id)?[v]:[]}   // 設定画面: テスト対象は編集中のパッド
   if(mode!=='play'||document.hidden)return[];
-  return keys.map(k=>E(k)).filter(k=>k.type==='shake'&&!k.mute&&(k.notes.length||conOf(k.id))&&els.get(k.id))}   // 音程未設定でもmotherなら対象
+  return keys.map(k=>E(k)).filter(k=>k.type==='shake'&&!k.mute&&(k.notes.length||consOfMother(k.id).length)&&els.get(k.id))}   // 音程未設定でもmotherなら対象
 function tiltRate(w){
   const t=performance.now();mo.ws+=(w-mo.ws)*.4;mo.seen=true;if(mo.state!=='on'){mo.state='on';motionUI()}
   if(!tiltTargets().length){if(tilt.v.length)releaseTilt();tilt.armed=true;return}
@@ -758,16 +797,15 @@ function tiltFire(peak){
   initAudio();let lv=0;
   tg.forEach(k=>{const el=els.get(k.id),v=shakeVel(k,sc),T=TIMBRES[k.timbre]||TIMBRES.piano;
     lv=v>=LEVELS[1]?1:0;el._n++;el.classList.add('on');ringFx(el);
-    const c=$('#sheet').hidden?conOf(k.id):null,uc=c||null;   // mother: toggle=発音(再発音含む)ごとに切替 / moment=鳴っている間だけ発動
-    if(uc)conDown(uc);
-    tilt.v.push({k,el,con:uc,vs:k.notes.map(m=>T.start(m,v))})});
+    if($('#sheet').hidden&&consOfMother(k.id).length)advance(k.id);   // mother: 発音(再発音含む)ごとに 通常→星座1→…→通常
+    tilt.v.push({k,el,vs:k.notes.map(m=>T.start(m,v))})});
   refreshLit();
   if(!tilt.iv)tilt.iv=setInterval(()=>{if(!mo.pend&&performance.now()-tilt.hold>TILT_STOP_MS+100)releaseTilt()},100);   // イベント途絶時の保険
   if(!$('#sheet').hidden&&sk){$('#vres').textContent=(lv?'STRONG':'WEAK')+' · '+Math.round(sc*100);$('#vfill').style.width=sc*100+'%'}
   else notify('TILT '+(lv?'STRONG':'WEAK')+' · '+Math.round(sc*100),700)}
 function releaseTilt(id){const keep=[];                    // id指定でそのパッドだけ、省略で全て
   tilt.v.forEach(o=>{if(id&&o.k.id!==id){keep.push(o);return}
-    o.vs.forEach(x=>x.release());if(o.con)conUp(o.con);if(--o.el._n<=0){o.el._n=0;o.el.classList.remove('on')}});
+    o.vs.forEach(x=>x.release());if(--o.el._n<=0){o.el._n=0;o.el.classList.remove('on')}});
   tilt.v=keep;if(!keep.length&&tilt.iv){clearInterval(tilt.iv);tilt.iv=0}refreshLit()}
 
 /* ===== ポインタ処理 ===== */
@@ -833,7 +871,7 @@ stage.addEventListener('pointermove',e=>{const a=active.get(e.pointerId);if(!a)r
     place(k);updateBox()}});
 const end=e=>{const a=active.get(e.pointerId);if(!a)return;active.delete(e.pointerId);
   if(a.t==='play')releaseKey(a);
-  else if(a.t==='ctrig')conUp(a.con);
+  
   else if(a.t==='link'){a.rb.remove();els.forEach(x=>x.classList.remove('ltg'));
     if(e.type==='pointerup'){const[x,y]=loc(e),t=hitKey(x,y,a.k.id);if(t)addLink(a.k,t);else notify('DRAG TO ANOTHER PAD TO LINK',1600)}}
   else if(a.t==='lp'){clearTimeout(a.timer);if(e.type==='pointerup')addPop(a.x,a.y)}   // 短いタップ
@@ -893,22 +931,23 @@ const setF=(f,v)=>{if(pg)(sk.ov[pg]=sk.ov[pg]||{})[f]=v;else sk[f]=v};          
 const pages=()=>[null,...cons.filter(c=>c.children.includes(sk.id)).map(c=>c.id)];   // 通常 → 所属する星座…
 const vShow=()=>{const v=V();return v.vm==='fixed'?(v.vl>=50?'STRONG':'WEAK'):String(v.vt)};
 const cd=$('#cdanger'),nChild=n=>n+' CHILD'+(n>1?'REN':'');
+const swHTML=c=>'<div class="csw">'+PRESETS.map(p=>`<button data-id="${c.id}" data-c="${p}" style="--c:${p}"${p===c.color?' class="on"':''}></button>`).join('')+`<label style="--c:${c.color}"><input type="color" data-id="${c.id}" value="${c.color}"></label></div>`;
+const conBlock=(c,info,dis)=>`<div class="cb"><div class="cinfo"><i class="cdot" style="background:${c.color}"></i>${info}</div>${swHTML(c)}${dis?`<button class="danger" data-dis="${c.id}">DISSOLVE ${c.name.toUpperCase()}</button>`:''}</div>`;
 const scrollPiano=()=>{const n=V().notes,m0=n.length?Math.min(...n):48;$('#piano').scrollLeft=Math.max(0,$(`#pk [data-m="${m0}"]`).offsetLeft-70)};
 function syncSheet(){
-  const v=V(),shk=v.type==='shake',star=pg!=null,pgs=pages(),ov=(star&&sk.ov[pg])||{},c=star?conById(pg):conOf(sk.id);
+  const v=V(),shk=v.type==='shake',star=pg!=null,pgs=pages(),ov=(star&&sk.ov[pg])||{},c=star?conById(pg):null,mine=consOfMother(sk.id);
   $('#hname').textContent=sk.name.toUpperCase();
   $('#pager').hidden=pgs.length<2;
-  const pn=$('#pgn');pn.textContent=star?c.name:'NORMAL';pn.classList.toggle('st',star);
+  const pn=$('#pgn');pn.textContent=star?c.name:'NORMAL';pn.classList.toggle('st',star);pn.style.color=star?c.color:'';
   $('#pgd').innerHTML=pgs.map(id=>'<i'+(id===pg?' class="on"':'')+'></i>').join('');
   $('#secShape').hidden=star;del.parentNode.hidden=star;                         // 形・削除は通常ページのみ
-  $('#secCon').hidden=!c;clearTimeout(cd._t);cd.classList.remove('armed');
-  if(c){
-    $('#cinfo').textContent=star?c.name+' · MOTHER '+get(c.mother).name:c.name+' · '+nChild(c.children.length);
-    $('#cmode').hidden=star;$('#creset').hidden=!star;
-    $$('#cmode button').forEach(b=>b.classList.toggle('on',b.dataset.v===c.mode));
-    $('#cmh').textContent=star?'THESE SETTINGS APPLY TO THIS PAD WHILE THE CONSTELLATION IS ACTIVE · UNCHANGED ITEMS FOLLOW THE NORMAL PAGE · SWIPE LEFT / RIGHT TO SWITCH PAGES'
-      :c.mode==='toggle'?'TAP THIS PAD ONCE TO ACTIVATE THE CONSTELLATION · TAP AGAIN TO RETURN TO NORMAL':'HOLD THIS PAD TO ACTIVATE THE CONSTELLATION · RELEASE TO RETURN TO NORMAL';
-    cd.textContent=star?'UNLINK FROM '+c.name.toUpperCase():'DISSOLVE CONSTELLATION'}
+  const showCon=star||mine.length>0;$('#secCon').hidden=!showCon;clearTimeout(cd._t);cd.classList.remove('armed');
+  if(showCon){
+    $('#cbox').innerHTML=star?conBlock(c,c.name+' · MOTHER '+get(c.mother).name,false):mine.map(x=>conBlock(x,x.name+' · '+nChild(x.children.length),true)).join('');
+    $('#creset').hidden=!star;cd.hidden=!star;
+    $('#cmh').textContent=star?'THESE SETTINGS APPLY TO THIS PAD WHILE THE CONSTELLATION IS ACTIVE · UNCHANGED ITEMS FOLLOW THE NORMAL PAGE · SWIPE LEFT / RIGHT TO SWITCH PAGES · COLOR = LINE / PARTICLE COLOR'
+      :(mine.length>1?'PLAY (OR TILT) THIS PAD TO CYCLE: NORMAL → '+mine.map(x=>x.name).join(' → ')+' → NORMAL':'PLAY (OR TILT) THIS PAD TO SWITCH BETWEEN NORMAL AND '+mine[0].name).toUpperCase();
+    if(star)cd.textContent='UNLINK FROM '+c.name.toUpperCase()}
   $$('#type button').forEach(b=>b.classList.toggle('on',b.dataset.v===v.type));
   $$('#shape button').forEach(b=>b.classList.toggle('on',b.dataset.v===sk.shape));
   $('#timbreName').textContent=TIMBRES[v.timbre].name;
@@ -967,14 +1006,19 @@ $('#pl').onclick=()=>$('#piano').scrollBy({left:-7*WW,behavior:'smooth'});
 $('#pr').onclick=()=>$('#piano').scrollBy({left:7*WW,behavior:'smooth'});
 $('#vm').onclick=e=>{const b=e.target.closest('button');if(b){setF('vm',b.dataset.v);apply()}};
 $('#vs').oninput=e=>{const v=+e.target.value;if(V().vm==='fixed')setF('vl',v);else{setF('vt',v);$('#vmark').style.left=v+'%'}$('#vout').textContent=vShow();save()};
-/* 星座セクション: motherのMOMENT/TOGGLE、星座ページのリセット・除外、星座の解散 */
-$('#cmode').onclick=e=>{const b=e.target.closest('button'),c=conOf(sk.id);if(!b||!c||pg)return;c.mode=b.dataset.v;save();syncSheet()};
+/* 星座セクション: 星座の色・解散(mother側) / 星座ページのリセット・除外(child側) */
+let dT;
+$('#cbox').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.c){const c=conById(b.dataset.id);if(c){c.color=b.dataset.c;save();refreshAll();syncSheet()}return}
+  if(b.dataset.dis){
+    if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='TAP AGAIN TO CONFIRM';clearTimeout(dT);dT=setTimeout(syncSheet,3000);return}
+    clearTimeout(dT);cons=cons.filter(x=>x.id!==b.dataset.dis);prune();refreshAll();save();syncSheet();scrollPiano();vib(30)}};
+$('#cbox').oninput=e=>{const i=e.target;if(i.type==='color'&&i.dataset.id){const c=conById(i.dataset.id);if(c){c.color=i.value;save();refreshAll()}}};   // 色選択中は再描画しない
 $('#creset').onclick=()=>{if(pg&&sk.ov[pg]){releaseTilt(sk.id);sk.ov[pg]={};save();syncSheet();scrollPiano();notify('RESET TO NORMAL')}};
 cd.onclick=()=>{
   if(!cd.classList.contains('armed')){cd.classList.add('armed');cd.textContent='TAP AGAIN TO CONFIRM';clearTimeout(cd._t);cd._t=setTimeout(syncSheet,3000);return}
   clearTimeout(cd._t);
   if(pg){const c=conById(pg);if(c)c.children=c.children.filter(x=>x!==sk.id);pg=null}   // childから外れる
-  else{const c=conOf(sk.id);cons=cons.filter(x=>x!==c)}                                  // 星座ごと解散
   prune();refreshAll();save();syncSheet();scrollPiano();vib(30)};
 /* 削除: confirm()はiOSのホーム画面アプリ等で無効化されるため使わず、2段階タップで確定 */
 del.onclick=()=>{

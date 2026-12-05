@@ -432,9 +432,10 @@ body[data-mode=edit] #pdots{display:flex}
         <div class="ob">
           <section id="secTilt" hidden><h3 data-f="tt">TILT THRESHOLD</h3>
             <div class="vrow"><label>SHAKE</label><input type="range" id="ts" min="40" max="600" step="10"><output id="tout"></output></div>
-            <div class="vh" id="thint">HOLD THE PHONE UPRIGHT (PORTRAIT FRAME) · SWING LEFT / RIGHT IN THE SCREEN PLANE = SHORT NOTE (MUST ALTERNATE) · TILT THE SCREEN TOWARD YOU = SUSTAIN · TILT IT AWAY = STOP · LOWER = SMALLER MOTION TRIGGERS</div>
+            <div class="vh" id="thint">SHORT NOTE = ROTATE AROUND THE AXIS THROUGH THE SCREEN (FRONT TO BACK) · MUST ALTERNATE DIRECTION · SUSTAIN / STOP = ROTATE AROUND THE EARTH-VERTICAL AXIS (+ STARTS, − STOPS) · CHECK THE RAW / PHYS READOUT · IF THE AXES LOOK SWAPPED TAP SENSOR MAP · IF START/STOP ARE REVERSED TAP SUSTAIN SIGN</div>
             <div id="vtest"><i id="vfill"></i><i id="vmark"></i><span id="vres"></span></div>
             <div class="vh" id="vraw"></div>
+            <div class="g2"><button class="sbtn" id="tmap"></button><button class="sbtn" id="tsgn"></button></div>
           </section>
           <div class="vh" id="onone">NO OTHER SETTINGS FOR THIS PAD TYPE YET</div>
           <button class="sm" id="creset" hidden style="margin-top:16px">RESET TO NORMAL</button>
@@ -518,14 +519,23 @@ const pickName=(list,used)=>{const free=list.filter(n=>!used.has(n));if(free.len
   const b=list[Math.random()*list.length|0];let i=2;while(used.has(b+' '+i))i++;return b+' '+i};   // 使い切ったら "名前 2" のように連番
 
 /* ===== TILT鍵盤の調整用定数 (角速度 [deg/s]) =====
-   rotationRate は端末固定の軸(画面の向き・rot.m に依存しない)。端末を「縦向きに持った」状態を基準にする:
-     alpha = 画面に垂直な軸まわり(画面内で左右に振る)     beta = 端末の短辺(横)軸まわり(画面が手前/奥に倒れる)     gamma = 端末の長辺(縦)軸まわり
+   軸の考え方(実機の姿勢・画面の向き rot.m に依存しない物理軸で扱う):
+     ① rotationRate を端末座標系の角速度 ω=(x,y,z) に変換  x=端末の短辺(右向き) / y=長辺(上向き) / z=画面から手前向き
+        W3C仕様 : alpha=z, beta=x, gamma=y   /   iOS Safari : alpha=x, beta=y, gamma=z (軸名が仕様と違う) → TILT_RR_MAP で切替
+     ② 重力方向(deviceorientation)から「地球の鉛直軸」を求める
+     ③ ω を {画面法線z, 鉛直軸, 両方に直交する軸} に分解 → 互いの成分が混ざらない
+   TILT_AXIS_* に指定できる軸:  'z'  = 画面を手前から奥へ貫通する軸まわり
+                                'up' = 地球の鉛直軸まわり (重力基準。端末が傾いていても鉛直)
+                                'x' | 'y' = 端末の短辺 / 長辺まわり(端末固定の生の軸)
    単音   : TILT_AXIS_SWING の振り。直前と逆向きの振りでのみ発音(交互)
-   持続音 : TILT_AXIS_PITCH が + (手前に倒れる)で発音して伸ばす / − (奥に倒れる)で停止 */
-const TILT_AXIS_SWING='alpha';   // 単音の軸: 'alpha' | 'beta' | 'gamma'
-const TILT_AXIS_PITCH='beta';    // 持続音の軸(縦持ち基準で画面が手前/奥に倒れる軸)。横持ちで物理的に手前/奥へ倒すなら 'gamma' を試す
+   持続音 : TILT_AXIS_PITCH が + で発音して伸ばす / − で停止  (+ = 端末の上辺(UIの上)がプレイヤー側=画面側へ来る向き) */
+const TILT_RR_MAP='auto';        // 'auto'(iOSなら'ios') | 'ios' | 'spec'。設定画面の SENSOR MAP ボタンでも切替・保存できる
+const TILT_AXIS_SWING='z';       // 単音の軸
+const TILT_AXIS_PITCH='up';      // 持続音の軸
+const TILT_VERT_MODE='gravity';  // 'gravity'=重力から鉛直軸を求める / 'device'=横持ち→x軸, 縦持ち→y軸 を鉛直とみなす
+const TILT_FLAT_DET=.09;         // 画面法線と鉛直軸が近すぎる(ほぼ水平置き)と分解できない → 生の軸にフォールバック
 const TILT_SIGN_SWING=1;         // 左右の向きの符号(交互判定にだけ使う。反転しても動作は同じ)
-const TILT_SIGN_PITCH=1;         // 手前に倒す=+ になるよう、逆なら -1
+const TILT_SIGN_PITCH=1;         // 持続音の符号の既定値(設定画面の VERTICAL SIGN ボタンでも反転・保存できる)
 const TILT_TRIG=120;       // しきい値の既定値(設定画面のスライダーで鍵盤ごとに変更)
 const TILT_REARM=80;       // 軸ごとに、この角速度を下回るまで次の発音を受け付けない(多重発音防止)
 const TILT_CD=120;         // 同じ種類の最短発音間隔(ms)
@@ -960,29 +970,48 @@ async function ensureMotion(force){
   addEventListener('devicemotion',onMotion);addEventListener('deviceorientation',onOrient);
   mo.on=true;mo.state='on';motionUI();
   setTimeout(()=>{if(!mo.seen){mo.state='none';motionUI()}},2000)}
-/* 軸は端末基準(縦持ち)。UI/画面の回転(rot.m)には依存しない */
-const AXN={alpha:'α',beta:'β',gamma:'γ'};
-function onMotion(e){const r=e.rotationRate;if(!r)return;
-  const a=+r.alpha,b=+r.beta,g=+r.gamma;if(!isFinite(a)||!isFinite(b)||!isFinite(g))return;
-  mo.rr=true;const k=TILT_RATE_SCALE;tiltRate({alpha:a*k,beta:b*k,gamma:g*k})}
-function onOrient(e){if(mo.rr)return;                      // 代替: 角度の時間差分から角速度を求める
-  const a=e.alpha,b=e.beta,g=e.gamma;if(a==null||b==null||g==null)return;
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const RRMAPS={spec:{x:'beta',y:'gamma',z:'alpha'},ios:{x:'alpha',y:'beta',z:'gamma'}};   // 端末の x,y,z 軸まわり ← rotationRate のどのプロパティか
+const tcfg={map:TILT_RR_MAP,ps:TILT_SIGN_PITCH};
+try{const o=JSON.parse(localStorage.getItem('freekeys.tilt'));if(o){if(['auto','ios','spec'].includes(o.map))tcfg.map=o.map;if(o.ps===1||o.ps===-1)tcfg.ps=o.ps}}catch{}
+const saveT=()=>{try{localStorage.setItem('freekeys.tilt',JSON.stringify(tcfg))}catch{}};
+const rrMap=()=>tcfg.map==='auto'?(IOS?'ios':'spec'):tcfg.map;
+const AXN={x:'X',y:'Y',z:'Z',up:'V'};
+function onMotion(e){const r=e.rotationRate;if(!r||[r.alpha,r.beta,r.gamma].some(v=>v==null))return;
+  const m=RRMAPS[rrMap()],k=TILT_RATE_SCALE,x=+r[m.x]*k,y=+r[m.y]*k,z=+r[m.z]*k;
+  if(!isFinite(x)||!isFinite(y)||!isFinite(z))return;
+  mo.rr=true;tiltRate({x,y,z,raw:[r.alpha,r.beta,r.gamma]})}
+function onOrient(e){const a=e.alpha,b=e.beta,g=e.gamma;if(b==null||g==null)return;
+  const R=Math.PI/180,cb=Math.cos(b*R);
+  mo.up=[-cb*Math.sin(g*R),Math.sin(b*R),cb*Math.cos(g*R)];mo.upT=performance.now();   // 地球の「上」を端末座標で表した単位ベクトル
+  if(mo.rr||a==null)return;                                  // 代替: 角度の時間差分から角速度を求める(rotationRateが無い端末のみ)
   const t=e.timeStamp||performance.now(),p=mo.po;mo.po={a,b,g,t};if(!p)return;
   const wr=d=>((d+540)%360)-180,dt=(t-p.t)/1000;if(dt<=0||dt>.2)return;   // 巻き戻りを除外
-  tiltRate({alpha:wr(a-p.a)/dt,beta:wr(b-p.b)/dt,gamma:wr(g-p.g)/dt})}
+  const da=wr(a-p.a)/dt,db=wr(b-p.b)/dt,dg=wr(g-p.g)/dt;
+  tiltRate({x:db,y:dg,z:da,raw:[da,db,dg]})}
+/* 端末座標の角速度 w={x,y,z} → {z:画面貫通軸, up:鉛直軸, x, y}。zとupは互いに混ざらないよう非直交基底で分解する */
+function tiltAxes(w){
+  let u=null;
+  if(TILT_VERT_MODE==='gravity'&&mo.up&&performance.now()-mo.upT<1000)u=mo.up.slice();
+  if(!u)u=rot.m?[1,0,0]:[0,1,0];
+  if(u[Math.abs(u[0])>=Math.abs(u[1])?0:1]<0)u=u.map(v=>-v);   // 符号は端末のx軸(横持ち)/y軸(縦持ち)側へ揃える(重力センサの符号差を無視できる)
+  const wu=w.x*u[0]+w.y*u[1]+w.z*u[2],uz=u[2],det=1-uz*uz;
+  const c={x:w.x,y:w.y,z:w.z,up:wu,uz,flat:det<TILT_FLAT_DET};
+  if(!c.flat&&(TILT_AXIS_SWING==='up'||TILT_AXIS_PITCH==='up')){c.z=(w.z-uz*wu)/det;c.up=(wu-uz*w.z)/det}   // ω = a·z + b·up + c·(z×up)
+  return c}
 function tiltTargets(){
   if(testing()){const v=sk&&V();return v&&v.type==='shake'&&els.get(sk.id)?[v]:[]}   // 設定画面: テスト対象は編集中のパッド
   if(mode!=='play'||document.hidden)return[];
   return keys.map(k=>E(k)).filter(k=>k.type==='shake'&&!k.mute&&(k.notes.length||consOfMother(k.id).length)&&els.get(k.id))}   // 音程未設定でもmotherなら対象
 const sg=(d,v)=>AXN[d]+(v>0?'+':'−');
-function rawUI(r,t){if(!testing()||t-mo.rt<100)return;mo.rt=t;
-  const f=v=>(v<0?'−':'+')+String(Math.abs(Math.round(v))).padStart(3,' ');
-  $('#vraw').textContent='RAW °/S  α'+f(r.alpha)+'  β'+f(r.beta)+'  γ'+f(r.gamma)+'\nSWING='+AXN[TILT_AXIS_SWING]+(TILT_SIGN_SWING<0?'(−)':'')+'  PITCH='+AXN[TILT_AXIS_PITCH]+(TILT_SIGN_PITCH<0?'(−)':'')}
-/* raw={alpha,beta,gamma}[deg/s]。s=単音軸(符号=向き) / p=持続音軸(手前に倒す方向が+) */
-function tiltRate(raw){
+function rawUI(w,c,t){if(!testing()||t-mo.rt<100)return;mo.rt=t;
+  const f=v=>{v=+v||0;return(v<0?'−':'+')+String(Math.abs(Math.round(v))).padStart(3,' ')},r=w.raw||[];
+  $('#vraw').textContent='RAW α'+f(r[0])+' β'+f(r[1])+' γ'+f(r[2])+'  ['+rrMap().toUpperCase()+']\nDEV  X'+f(w.x)+' Y'+f(w.y)+' Z'+f(w.z)+'\nPHYS Z'+f(c.z)+' V'+f(c.up)+(c.flat?' (FLAT)':'')+'  ∠'+Math.round(Math.acos(Math.min(1,Math.abs(c.uz)))*57.3)+'°\nSWING='+AXN[TILT_AXIS_SWING]+'  PITCH='+AXN[TILT_AXIS_PITCH]+(tcfg.ps<0?'(−)':'')}
+/* w={x,y,z}[deg/s] 端末座標。s=単音軸(符号=向き) / p=持続音軸(+=手前) */
+function tiltRate(w){
   const t=performance.now();mo.seen=true;if(mo.state!=='on'){mo.state='on';motionUI()}
-  rawUI(raw,t);
-  const s=raw[TILT_AXIS_SWING]*TILT_SIGN_SWING,p=raw[TILT_AXIS_PITCH]*TILT_SIGN_PITCH,tg=tiltTargets();
+  const c=tiltAxes(w);rawUI(w,c,t);
+  const s=c[TILT_AXIS_SWING]*TILT_SIGN_SWING,p=c[TILT_AXIS_PITCH]*tcfg.ps,tg=tiltTargets();
   if(!tg.length){if(tilt.v.length)releaseTilt();tilt.aS=tilt.aP=true;tilt.dir=0;return}
   const th=Math.min(...tg.map(k=>k.tt)),rearm=Math.min(TILT_REARM,th*.6),as=Math.abs(s),ap=Math.abs(p);
   if(mo.pend){const q=mo.pend;if(as>q.as){q.as=as;q.s=s}if(ap>q.ap){q.ap=ap;q.p=p}return}   // 判定窓: 両軸のピークを収集
@@ -990,6 +1019,13 @@ function tiltRate(raw){
   if(!tilt.aP&&ap<rearm)tilt.aP=true;
   const okS=tilt.aS&&t-tilt.lastS>=TILT_CD,okP=tilt.aP&&t-tilt.lastP>=TILT_CD;
   if((okS&&as>=th)||(okP&&ap>=th))tiltBegin({as,s,ap,p,okS,okP,rearm})}
+/* 実機調整用ボタン: センサー軸マップ(AUTO→IOS→SPEC) / 持続音の符号 */
+function tcfgUI(){const m=$('#tmap'),g=$('#tsgn');if(!m)return;
+  m.textContent='SENSOR MAP: '+tcfg.map.toUpperCase()+(tcfg.map==='auto'?' ('+rrMap().toUpperCase()+')':'');
+  g.textContent='SUSTAIN SIGN: '+(tcfg.ps>0?'+':'−')}
+const tcfgChanged=()=>{saveT();tilt.aS=tilt.aP=true;tilt.dir=0;releaseTilt();tcfgUI()};
+$('#tmap').onclick=()=>{tcfg.map=({auto:'ios',ios:'spec',spec:'auto'})[tcfg.map];tcfgChanged()};
+$('#tsgn').onclick=()=>{tcfg.ps=-tcfg.ps;tcfgChanged()};
 function tiltBegin(q){
   if(TILT_WIN<=0){tiltDecide(q);return}
   q.tm=setTimeout(()=>{mo.pend=null;tiltDecide(q)},TILT_WIN);mo.pend=q}
@@ -999,7 +1035,7 @@ function tiltDecide(q){
   if(q.okS&&q.as>=q.ap*TILT_DOM)kind='s';else if(q.okP&&q.ap>=q.as*TILT_DOM)kind='p';
   if(q.as>=q.rearm)tilt.aS=false;
   if(q.ap>=q.rearm)tilt.aP=false;
-  if(!kind){tiltTest('IGNORED · AXIS UNCLEAR · '+sg(TILT_AXIS_SWING,1).charAt(0)+Math.round(q.as)+' / '+AXN[TILT_AXIS_PITCH]+Math.round(q.ap),Math.max(q.as,q.ap));return}
+  if(!kind){tiltTest('IGNORED · AXIS UNCLEAR · '+AXN[TILT_AXIS_SWING]+Math.round(q.as)+' / '+AXN[TILT_AXIS_PITCH]+Math.round(q.ap),Math.max(q.as,q.ap));return}
   if(kind==='s')tiltFire('s',q.s>0?1:-1,q.as,q.ap);else tiltFire('p',q.p>0?1:-1,q.ap,q.as)}
 function relEntry(o){clearTimeout(o.tm);o.vs.forEach(x=>x.release());if(--o.el._n<=0){o.el._n=0;o.el.classList.remove('on')}}
 const tiltTest=(txt,peak)=>{if(!testing())return;$('#vres').textContent=txt;$('#vfill').style.width=clamp(peak*100/TILT_MAX,0,100)+'%'};
@@ -1216,7 +1252,7 @@ function syncSheet(){
   $$('#sw button').forEach(b=>b.classList.toggle('on',b.dataset.c===v.color));$('#cc').value=v.color;
   $('#secTilt').hidden=!shk;$('#onone').hidden=shk;$('#creset').hidden=!star;
   $('#ts').value=v.tt;$('#tout').textContent=v.tt+'°/S';$('#vmark').style.left=clamp(v.tt*100/TILT_MAX,0,100)+'%';$('#vfill').style.width='0%';
-  $('#vres').textContent=motionText();
+  $('#vres').textContent=motionText();tcfgUI();
   $$('#sheet h3[data-f]').forEach(h=>h.classList.toggle('ov',star&&h.dataset.f.split(',').some(f=>f in ov)));   // ●=この星座で上書き中の項目
   syncPiano()}
 const apply=()=>{place(sk);updateBox();save();syncSheet()};

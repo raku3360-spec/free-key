@@ -396,6 +396,19 @@ body[data-mode=edit] #pdots{display:flex}
 #dock:not(.off) #pdots{display:none}
 #pop.menu{align-items:stretch;width:min(260px,calc(100% - 24px))}
 #pop.menu button{width:100%;padding:13px 14px;font-size:10px;letter-spacing:.14em;text-align:center}
+/* ---- v4: 設定ポップアップのスワイプ(隣のページがのぞく) / TILTしきい値メーター ---- */
+#spw{flex:1;min-height:0;position:relative;overflow:hidden;display:flex;flex-direction:column}
+#spp{flex:1;min-height:0;display:flex;flex-direction:column;background:#000}
+#spp.gh{position:absolute;left:0;top:0;width:100%;height:100%;flex:none;pointer-events:none;will-change:transform}
+#vmeter{position:relative;height:56px;margin-top:4px}
+#vtrack{position:absolute;left:6px;right:6px;top:50%;height:10px;margin-top:-5px;border:1px solid rgba(255,255,255,.35);border-radius:5px;overflow:hidden;display:block}
+#vfill{position:absolute;left:0;top:0;bottom:0;width:100%;background:rgba(255,255,255,.75);transform-origin:0 50%;transform:scaleX(0)}
+#vmeter.hit #vfill{background:var(--ac)}
+#vmeter input[type=range]{position:absolute;left:0;top:0;width:100%;height:56px;margin:0}
+#vmeter input[type=range]::-webkit-slider-runnable-track{height:56px;background:transparent}
+#vmeter input[type=range]::-webkit-slider-thumb{width:12px;height:34px;margin-top:11px;border-radius:2px;background:#000;border:1px solid #fff}
+#vmeter input[type=range]::-moz-range-track{height:56px;background:transparent}
+#vmeter input[type=range]::-moz-range-thumb{width:12px;height:34px;border-radius:2px;background:#000;border:1px solid #fff}
 </style>
 </head>
 <body data-mode="play">
@@ -416,7 +429,7 @@ body[data-mode=edit] #pdots{display:flex}
     </div>
     <div id="dd" hidden><div id="ddl" hidden></div><div id="sw" hidden></div></div>
     <div id="sheet" hidden>
-      <div id="spt"></div>
+      <div id="spw"><div id="spp"><div id="spt"></div>
       <div id="spb">
         <div class="g2">
           <div><h3 data-f="type">TYPE</h3><button class="ddb" id="typeB"></button></div>
@@ -425,17 +438,14 @@ body[data-mode=edit] #pdots{display:flex}
         <div class="g2" id="rowSC"><div><h3>SHAPE</h3><button class="ddb" id="shapeB"></button></div><div><h3>COLOR</h3><button class="ddb" id="colB"><i></i></button></div></div>
         <div id="secCon" hidden><div id="cbox"></div></div>
         <button class="sbtn" id="otherBtn">OTHER SETTINGS ›</button>
-      </div>
+      </div></div></div>
       <div id="pgd" hidden></div>
             <div id="oth" hidden>
         <div class="oh"><button class="sm" id="oback">‹ BACK</button><span>OTHER SETTINGS</span><span style="width:70px"></span></div>
         <div class="ob">
           <section id="secTilt" hidden><h3 data-f="tt">TILT THRESHOLD</h3>
-            <div class="vrow"><label>SHAKE</label><input type="range" id="ts" min="40" max="600" step="10"><output id="tout"></output></div>
-            <div class="vh" id="thint">SHORT NOTE = ROTATE AROUND THE AXIS THROUGH THE SCREEN (FRONT TO BACK) · MUST ALTERNATE DIRECTION · SUSTAIN / STOP = ROTATE AROUND THE EARTH-VERTICAL AXIS (+ STARTS, − STOPS) · CHECK THE RAW / PHYS READOUT · IF THE AXES LOOK SWAPPED TAP SENSOR MAP · IF START/STOP ARE REVERSED TAP SUSTAIN SIGN</div>
-            <div id="vtest"><i id="vfill"></i><i id="vmark"></i><span id="vres"></span></div>
-            <div class="vh" id="vraw"></div>
-            <div class="g2"><button class="sbtn" id="tmap"></button><button class="sbtn" id="tsgn"></button></div>
+            <div id="vmeter"><i id="vtrack"><i id="vfill"></i></i><input type="range" id="ts" min="40" max="600" step="10"></div>
+            <div class="vh" id="vres"></div>
           </section>
           <div class="vh" id="onone">NO OTHER SETTINGS FOR THIS PAD TYPE YET</div>
           <button class="sm" id="creset" hidden style="margin-top:16px">RESET TO NORMAL</button>
@@ -953,7 +963,8 @@ function toggleMute(k){k.mute=!k.mute;if(k.mute)releaseTilt(k.id);place(k);save(
   notify(k.mute?'TILT MUTE ON':'TILT MUTE OFF')}
 
 const motionText=()=>({idle:'TAP TO ENABLE MOTION SENSOR',on:'SWING L/R · TILT FWD = HOLD · BACK = STOP',denied:'MOTION DENIED · ALLOW IN SETTINGS',none:'NO MOTION SENSOR FOUND'})[mo.state]||'';
-function motionUI(){if(testing()&&V().type==='shake')$('#vres').textContent=motionText()}
+const motionHint=()=>mo.state==='on'?'':motionText();
+function motionUI(){if(testing()&&V().type==='shake')$('#vres').textContent=motionHint()}
 /* iOS: requestPermission はユーザー操作内で同期的に呼ぶ(await より前に全て呼び出す) */
 async function ensureMotion(force){
   if(mo.on||mo.busy)return;
@@ -1004,28 +1015,27 @@ function tiltTargets(){
   if(mode!=='play'||document.hidden)return[];
   return keys.map(k=>E(k)).filter(k=>k.type==='shake'&&!k.mute&&(k.notes.length||consOfMother(k.id).length)&&els.get(k.id))}   // 音程未設定でもmotherなら対象
 const sg=(d,v)=>AXN[d]+(v>0?'+':'−');
-function rawUI(w,c,t){if(!testing()||t-mo.rt<100)return;mo.rt=t;
-  const f=v=>{v=+v||0;return(v<0?'−':'+')+String(Math.abs(Math.round(v))).padStart(3,' ')},r=w.raw||[];
-  $('#vraw').textContent='RAW α'+f(r[0])+' β'+f(r[1])+' γ'+f(r[2])+'  ['+rrMap().toUpperCase()+']\nDEV  X'+f(w.x)+' Y'+f(w.y)+' Z'+f(w.z)+'\nPHYS Z'+f(c.z)+' V'+f(c.up)+(c.flat?' (FLAT)':'')+'  ∠'+Math.round(Math.acos(Math.min(1,Math.abs(c.uz)))*57.3)+'°\nSWING='+AXN[TILT_AXIS_SWING]+'  PITCH='+AXN[TILT_AXIS_PITCH]+(tcfg.ps<0?'(−)':'')}
+/* しきい値メーター: 現在の振り(ピークホールド付き)を、フェーダー(=しきい値)と同じ目盛りで表示 */
+const TMIN=40;
+function meterSet(a,t){t=t||performance.now();const dt=Math.min(.2,(t-(mo.mt||t))/1000);mo.mt=t;
+  mo.mv=Math.max(a,(mo.mv||0)-900*dt);
+  const th=sk?V().tt:TILT_TRIG;$('#vfill').style.transform='scaleX('+clamp((mo.mv-TMIN)/(TILT_MAX-TMIN),0,1)+')';
+  $('#vmeter').classList.toggle('hit',mo.mv>=th)}
+function meterUI(c,t){if(!testing())return;
+  meterSet(Math.max(Math.abs(c[TILT_AXIS_SWING]*TILT_SIGN_SWING),Math.abs(c[TILT_AXIS_PITCH]*tcfg.ps)),t)}
 /* w={x,y,z}[deg/s] 端末座標。s=単音軸(符号=向き) / p=持続音軸(+=手前) */
 function tiltRate(w){
   const t=performance.now();mo.seen=true;if(mo.state!=='on'){mo.state='on';motionUI()}
-  const c=tiltAxes(w);rawUI(w,c,t);
+  const c=tiltAxes(w);meterUI(c,t);
   const s=c[TILT_AXIS_SWING]*TILT_SIGN_SWING,p=c[TILT_AXIS_PITCH]*tcfg.ps,tg=tiltTargets();
-  if(!tg.length){if(tilt.v.length)releaseTilt();tilt.aS=tilt.aP=true;tilt.dir=0;return}
-  const th=Math.min(...tg.map(k=>k.tt)),rearm=Math.min(TILT_REARM,th*.6),as=Math.abs(s),ap=Math.abs(p);
+  const sus=tilt.v.filter(o=>!o.one);                       // 鳴っている持続音(鍵盤がKeyに変わっていても停止できるよう検出を続ける)
+  if(!tg.length&&!(sus.length&&(testing()||mode==='play'))){if(tilt.v.length)releaseTilt();tilt.aS=tilt.aP=true;tilt.dir=0;return}
+  const th=Math.min(...tg.map(k=>k.tt),...sus.map(o=>o.k.tt)),rearm=Math.min(TILT_REARM,th*.6),as=Math.abs(s),ap=Math.abs(p);
   if(mo.pend){const q=mo.pend;if(as>q.as){q.as=as;q.s=s}if(ap>q.ap){q.ap=ap;q.p=p}return}   // 判定窓: 両軸のピークを収集
   if(!tilt.aS&&as<rearm)tilt.aS=true;
   if(!tilt.aP&&ap<rearm)tilt.aP=true;
   const okS=tilt.aS&&t-tilt.lastS>=TILT_CD,okP=tilt.aP&&t-tilt.lastP>=TILT_CD;
   if((okS&&as>=th)||(okP&&ap>=th))tiltBegin({as,s,ap,p,okS,okP,rearm})}
-/* 実機調整用ボタン: センサー軸マップ(AUTO→IOS→SPEC) / 持続音の符号 */
-function tcfgUI(){const m=$('#tmap'),g=$('#tsgn');if(!m)return;
-  m.textContent='SENSOR MAP: '+tcfg.map.toUpperCase()+(tcfg.map==='auto'?' ('+rrMap().toUpperCase()+')':'');
-  g.textContent='SUSTAIN SIGN: '+(tcfg.ps>0?'+':'−')}
-const tcfgChanged=()=>{saveT();tilt.aS=tilt.aP=true;tilt.dir=0;releaseTilt();tcfgUI()};
-$('#tmap').onclick=()=>{tcfg.map=({auto:'ios',ios:'spec',spec:'auto'})[tcfg.map];tcfgChanged()};
-$('#tsgn').onclick=()=>{tcfg.ps=-tcfg.ps;tcfgChanged()};
 function tiltBegin(q){
   if(TILT_WIN<=0){tiltDecide(q);return}
   q.tm=setTimeout(()=>{mo.pend=null;tiltDecide(q)},TILT_WIN);mo.pend=q}
@@ -1038,12 +1048,20 @@ function tiltDecide(q){
   if(!kind){tiltTest('IGNORED · AXIS UNCLEAR · '+AXN[TILT_AXIS_SWING]+Math.round(q.as)+' / '+AXN[TILT_AXIS_PITCH]+Math.round(q.ap),Math.max(q.as,q.ap));return}
   if(kind==='s')tiltFire('s',q.s>0?1:-1,q.as,q.ap);else tiltFire('p',q.p>0?1:-1,q.ap,q.as)}
 function relEntry(o){clearTimeout(o.tm);o.vs.forEach(x=>x.release());if(--o.el._n<=0){o.el._n=0;o.el.classList.remove('on')}}
-const tiltTest=(txt,peak)=>{if(!testing())return;$('#vres').textContent=txt;$('#vfill').style.width=clamp(peak*100/TILT_MAX,0,100)+'%'};
+const tiltTest=(txt,peak)=>{if(testing())meterSet(peak)};
 function tiltInfo(txt,peak){if(testing())tiltTest(txt,peak);else notify(txt,700)}
 function tiltFire(kind,dir,peak,other){
-  const tg=tiltTargets().filter(k=>peak>=k.tt),now=performance.now();   // 各パッドのしきい値以上の振りだけ発音
+  const now=performance.now();
   const ax=kind==='s'?TILT_AXIS_SWING:TILT_AXIS_PITCH,ox=kind==='s'?TILT_AXIS_PITCH:TILT_AXIS_SWING;
   const tag=(n)=>n+' · '+sg(ax,dir)+Math.round(peak)+' ('+AXN[ox]+Math.round(other)+')';   // 例: SINGLE ◀ · α+342 (β80)
+  if(kind==='p'&&dir<0){                                    // 奥に倒す → 持続音を停止
+    tilt.lastP=now;                                         // 対象は tilt.v の持続音すべて: 星座でKey等に変わった鍵盤・ミュート等の現在の状態には依存しない
+    const sus=tilt.v.filter(o=>!o.one&&peak>=o.k.tt);       // しきい値は発音時のパッド設定
+    if(!sus.length){tiltTest(tag(tilt.v.some(o=>!o.one)?'STOP IGNORED · BELOW THRESHOLD':'STOP · NOTHING TO STOP'),peak);return}   // 鳴っていなければ何もしない
+    const hit=sus.filter(o=>{const age=now-o.t0;return age>TILT_STOP_GUARD&&(age>TILT_STOP_SOFT||peak>=o.k.tt*1.5)});
+    if(!hit.length){tiltTest(tag('STOP IGNORED · GUARD'),peak);return}                  // 戻し動作の直後は無視
+    tilt.v=tilt.v.filter(o=>!hit.includes(o));hit.forEach(relEntry);tilt.lastStop=now;refreshLit();tiltInfo(tag('SUSTAIN OFF'),peak);return}
+  const tg=tiltTargets().filter(k=>peak>=k.tt);             // 発音は、いま TILT の鍵盤で、各パッドのしきい値以上の振りだけ
   if(!tg.length)return;
   if(kind==='s'){                                           // 単音: 直前と同じ向きなら鳴らさない(交互のみ)
     if(TILT_DIR_RESET>0&&now-tilt.lastS>TILT_DIR_RESET)tilt.dir=0;
@@ -1065,12 +1083,7 @@ function tiltFire(kind,dir,peak,other){
       el._n++;el.classList.add('on');ringFx(el);
       if(!testing()&&consOfMother(k.id).length)advance(k.id);
       tilt.v.push({k,el,one:0,t0:now,vs:k.notes.map(m=>T.start(m,v))})});
-    refreshLit();tiltInfo(tag('SUSTAIN ON'),peak);return}
-  const ids=new Set(tg.map(k=>k.id)),sus=tilt.v.filter(o=>!o.one&&ids.has(o.k.id));   // 奥に倒す → 持続音を停止
-  if(!sus.length){tiltTest(tag('STOP · NOTHING TO STOP'),peak);return}              // 鳴っていなければ何もしない
-  const hit=sus.filter(o=>{const age=now-o.t0;return age>TILT_STOP_GUARD&&(age>TILT_STOP_SOFT||peak>=o.k.tt*1.5)});
-  if(!hit.length){tiltTest(tag('STOP IGNORED · GUARD'),peak);return}                  // 戻し動作の直後は無視
-  tilt.v=tilt.v.filter(o=>!hit.includes(o));hit.forEach(relEntry);tilt.lastStop=now;refreshLit();tiltInfo(tag('SUSTAIN OFF'),peak)}
+    refreshLit();tiltInfo(tag('SUSTAIN ON'),peak)}}
 /* id指定でそのパッドだけ / susOnly=持続音だけ。省略で単音・持続音とも全て */
 function releaseTilt(id,susOnly){const keep=[];
   tilt.v.forEach(o=>{if((id&&o.k.id!==id)||(susOnly&&o.one)){keep.push(o);return}relEntry(o)});
@@ -1251,24 +1264,45 @@ function syncSheet(){
   $('#typeB').textContent=shk?'TILT':'KEY';$('#timbreB').textContent=TIMBRES[v.timbre].name;$('#shapeB').innerHTML=SHP[sk.shape];$('#colB').style.setProperty('--c',v.color);
   $$('#sw button').forEach(b=>b.classList.toggle('on',b.dataset.c===v.color));$('#cc').value=v.color;
   $('#secTilt').hidden=!shk;$('#onone').hidden=shk;$('#creset').hidden=!star;
-  $('#ts').value=v.tt;$('#tout').textContent=v.tt+'°/S';$('#vmark').style.left=clamp(v.tt*100/TILT_MAX,0,100)+'%';$('#vfill').style.width='0%';
-  $('#vres').textContent=motionText();tcfgUI();
+  $('#ts').value=v.tt;mo.mv=0;$('#vfill').style.transform='scaleX(0)';$('#vmeter').classList.remove('hit');
+  $('#vres').textContent=motionHint();
   $$('#sheet h3[data-f]').forEach(h=>h.classList.toggle('ov',star&&h.dataset.f.split(',').some(f=>f in ov)));   // ●=この星座で上書き中の項目
   syncPiano()}
 const apply=()=>{place(sk);updateBox();save();syncSheet()};
 function openSheet(k){releaseTilt();sk=k;pg=null;otherOn=false;$('#oth').hidden=true;sheet.classList.remove('big');closeDD();sheet.hidden=false;syncSheet();placeSheet();scrollPiano()}
 function closeSheet(){closeDD();if(!sk&&sheet.hidden)return;sheet.classList.remove('big');releaseTilt();blurAll();sheet.hidden=true;$('#oth').hidden=true;sk=null;pg=null;otherOn=false;syncPiano()}
 /* ページ切替: 下のドット(タップ) / 横スワイプ。通常 → 星座A → 星座B → … */
-function goTo(i){const p=pages();if(i<0||i>=p.length||p[i]===pg)return;releaseTilt();pg=p[i];closeDD();syncSheet();placeSheet();scrollPiano();
+function goTo(i){if(sws)return;const p=pages();if(i<0||i>=p.length||p[i]===pg)return;releaseTilt();pg=p[i];closeDD();syncSheet();placeSheet();scrollPiano();
   $('#spb').animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'})}
 const goPage=d=>{const p=pages();if(p.length<2)return;goTo((p.indexOf(pg)+d+p.length)%p.length)};
 $('#pgd').onclick=e=>{const i=e.target.closest('i');if(i)goTo(+i.dataset.i)};
-let sw0=null;
-sheet.addEventListener('touchstart',e=>{sw0=null;if(!sk||e.touches.length!==1||pages().length<2||e.target.closest('input[type=range],#vtest,#oth,#opt,#spt'))return;
-  const[x,y]=P(e.touches[0]);sw0={x,y}},{passive:true});
-sheet.addEventListener('touchend',e=>{if(!sw0)return;const[x,y]=P(e.changedTouches[0]),dx=x-sw0.x,dy=y-sw0.y;sw0=null;
-  if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.8)goPage(dx<0?1:-1)},{passive:true});
-sheet.addEventListener('touchcancel',()=>{sw0=null},{passive:true});
+/* 設定ポップアップのスワイプ: ホーム画面のように指に追従し、隣のページが少しずつ見える(端は抵抗) */
+let sw0=null,sws=0;const spp=$('#spp'),spw=$('#spw');
+function ghostOf(id){const o=pg;pg=id;syncSheet();                    // 隣のページの内容を一旦描画 → 複製 → 元に戻す
+  const g=spp.cloneNode(true);g.classList.add('gh');g.style.setProperty('--pc',sheet.style.getPropertyValue('--pc'));
+  pg=o;syncSheet();return g}
+function swX(a,x){a.x=x;const W=a.W;spp.style.transform=`translate3d(${x}px,0,0)`;
+  if(a.gl)a.gl.style.transform=`translate3d(${x-W}px,0,0)`;if(a.gr)a.gr.style.transform=`translate3d(${x+W}px,0,0)`}
+function swStart(a,dx){closeDD();const p=pages(),i=p.indexOf(pg);
+  a.pl=i>0?p[i-1]:undefined;a.pr=i<p.length-1?p[i+1]:undefined;a.hasL=i>0;a.hasR=i<p.length-1;
+  a.gl=a.hasL?ghostOf(a.pl):null;a.gr=a.hasR?ghostOf(a.pr):null;
+  if(a.gl)spw.appendChild(a.gl);if(a.gr)spw.appendChild(a.gr);
+  a.W=spw.clientWidth;a.bx=dx;a.t0=performance.now();a.on=1;swX(a,0)}
+function swEnd(a,cancel){const x=a.x,W=a.W,dir=x<0?1:-1,dt=Math.max(1,performance.now()-a.t0),ok=dir>0?a.hasR:a.hasL;
+  const go=!cancel&&ok&&(Math.abs(x)>W*.3||(Math.abs(x)>36&&Math.abs(x)/dt>.4));
+  sws=1;[spp,a.gl,a.gr].forEach(e=>e&&(e.style.transition='transform .22s cubic-bezier(.2,.7,.3,1)'));swX(a,go?-dir*W:0);
+  setTimeout(()=>{
+    if(go&&sk){releaseTilt();pg=dir>0?a.pr:a.pl;syncSheet();placeSheet();scrollPiano();$('#spb').scrollTop=0;vib(8)}
+    if(a.gl)a.gl.remove();if(a.gr)a.gr.remove();spp.style.transition='';spp.style.transform='';sws=0},240)}
+sheet.addEventListener('touchstart',e=>{sw0=null;if(!sk||sws||e.touches.length!==1||pages().length<2||e.target.closest('input[type=range],#oth,#opt,#spt'))return;
+  const[x,y]=P(e.touches[0]);sw0={x0:x,y0:y,on:0,x:0}},{passive:true});
+sheet.addEventListener('touchmove',e=>{const a=sw0;if(!a)return;const[x,y]=P(e.touches[0]),dx=x-a.x0,dy=y-a.y0;
+  if(!a.on){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){sw0=null;return}      // 縦スクロールなら何もしない
+    if(Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)*1.3)swStart(a,dx);else return}
+  if(e.cancelable)e.preventDefault();
+  let px=dx-a.bx;if(px>0&&!a.hasL)px=Math.min(px*.3,a.W*.1);if(px<0&&!a.hasR)px=Math.max(px*.3,-a.W*.1);swX(a,px)},{passive:false});
+sheet.addEventListener('touchend',()=>{const a=sw0;sw0=null;if(a&&a.on)swEnd(a,false)},{passive:true});
+sheet.addEventListener('touchcancel',()=>{const a=sw0;sw0=null;if(a&&a.on)swEnd(a,true)},{passive:true});
 
 /* ドロップダウン: ボタンをタップ → すぐ下に選択肢 → もう一度タップして決定(外をタップで閉じる) */
 const dd=$('#dd'),ddl=$('#ddl'),ddsw=$('#sw');let ddBtn=null;
@@ -1284,8 +1318,8 @@ function openDD(btn,kind,items,cur,fn){
 /* その他の設定: 現状は TILT のしきい値のみ(項目は今後ここに追加) */
 $('#otherBtn').onclick=()=>{otherOn=true;closeDD();$('#oth').hidden=false;sheet.classList.add('big');placeSheet();syncSheet();if(V().type==='shake')ensureMotion(true)};
 $('#oback').onclick=()=>{otherOn=false;releaseTilt();$('#oth').hidden=true;sheet.classList.remove('big');placeSheet()};
-$('#vtest').addEventListener('click',()=>ensureMotion(true));
-$('#ts').oninput=e=>{const v=+e.target.value;setF('tt',v);$('#tout').textContent=v+'°/S';$('#vmark').style.left=clamp(v*100/TILT_MAX,0,100)+'%';save()};
+$('#secTilt').addEventListener('click',()=>ensureMotion(true));
+$('#ts').oninput=e=>{const v=+e.target.value;setF('tt',v);meterSet(mo.mv||0);save()};
 $('#creset').onclick=()=>{if(pg&&sk.ov[pg]){releaseTilt(sk.id);sk.ov[pg]={};save();syncSheet();scrollPiano();notify('RESET TO NORMAL')}};
 
 const SHP={circle:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></svg>',

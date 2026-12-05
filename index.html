@@ -432,7 +432,7 @@ body[data-mode=edit] #pdots{display:flex}
         <div class="ob">
           <section id="secTilt" hidden><h3 data-f="tt">TILT THRESHOLD</h3>
             <div class="vrow"><label>SHAKE</label><input type="range" id="ts" min="40" max="600" step="10"><output id="tout"></output></div>
-            <div class="vh" id="thint">LOWER = SOUNDS WITH A SMALLER SHAKE · HIGHER = NEEDS A STRONGER SHAKE · THE PAD SOUNDS WHEN THE PEAK GOES PAST THE LINE · HOLD THE PHONE UPRIGHT AND TILT IT SIDEWAYS TO TEST</div>
+            <div class="vh" id="thint">SWING LEFT / RIGHT (IN THE SCREEN PLANE) = SHORT NOTE · MUST ALTERNATE DIRECTION · TILT THE SCREEN TOWARD YOU = SUSTAINED NOTE · TILT IT AWAY = STOP · LOWER = SMALLER MOTION TRIGGERS</div>
             <div id="vtest"><i id="vfill"></i><i id="vmark"></i><span id="vres"></span></div>
           </section>
           <div class="vh" id="onone">NO OTHER SETTINGS FOR THIS PAD TYPE YET</div>
@@ -516,17 +516,20 @@ const PLANETS=['Mercury','Venus','Earth','Mars','Jupiter','Saturn','Uranus','Nep
 const pickName=(list,used)=>{const free=list.filter(n=>!used.has(n));if(free.length)return free[Math.random()*free.length|0];
   const b=list[Math.random()*list.length|0];let i=2;while(used.has(b+' '+i))i++;return b+' '+i};   // 使い切ったら "名前 2" のように連番
 
-/* ===== TILT(シェイク)鍵盤の調整用定数: 左右ロール角速度 [deg/s] ===== */
-const TILT_TRIG=120;       // 発音しきい値: これを超える角速度で初回発音
-const TILT_RETRIG=300;     // 再発音しきい値: 持続中にこれを超えたら鳴っている音をリリースして鳴らし直す
-const TILT_REARM=80;       // この角速度を下回るまで次の(再)発音を受け付けない(多重発音防止)
-const TILT_SUSTAIN=25;     // 持続維持の最低角速度: これ以上で変化している間は音を保つ
-const TILT_STOP_MS=250;    // 維持しきい値を下回り続けてからリリースするまでの猶予(ms)
-const TILT_CD=100;         // 最短の(再)発音間隔(ms)
-const TILT_WIN=30;         // 発音判定後に最大角速度を拾う時間(ms, 0で即時発音)
-const TILT_MAX=600;          // しきい値スライダーの上限 [deg/s]
+/* ===== TILT鍵盤の調整用定数 (角速度 [deg/s]) =====
+   単音   : 画面内の左右の振り(rotationRate.alpha)。直前と逆向きの振りでのみ発音(交互)
+   持続音 : 画面が手前に倒れる(rotationRate.beta が +)で発音し伸ばす / 奥に倒れる(-)で停止 */
+const TILT_TRIG=120;       // しきい値の既定値(設定画面のスライダーで鍵盤ごとに変更)
+const TILT_REARM=80;       // この角速度を下回るまで同じ軸の次の発音を受け付けない(多重発音防止)
+const TILT_CD=100;         // 同じ種類の最短発音間隔(ms)
+const TILT_WIN=30;         // 検出後に最大角速度を拾う時間(ms)。パッドごとのしきい値判定に使う
+const TILT_MAX=600;        // しきい値スライダーの上限
 const TILT_RATE_SCALE=1;   // rotationRate の単位補正(端末がrad/sなら 57.3)
-const TILT_GIMBAL=80;      // DeviceOrientation 代替時: |beta| がこれを超えるとgammaが不安定なので無視
+const TILT_DOM=1.3;        // 軸の判別: 主軸の角速度が他軸のこの倍以上のときだけ採用
+const TILT_SINGLE_MS=140;  // 単音の長さ(ms): この後ダンパーで止める
+const TILT_STOP_GUARD=350; // 持続音の発音直後は停止を無視(ms): 戻し動作での誤停止防止
+const TILT_SIGN_SWING=1;   // 左右の向きの符号(交互判定にしか使わないので反転しても動作は同じ)
+const TILT_SIGN_PITCH=1;   // 手前に倒す=+ となるよう端末で逆なら -1 にする
 
 /* ===== 音色レジストリ ===== */
 const TIMBRES={piano:{name:'Piano',desc:'SALAMANDER GRAND · SAMPLED',start:(m,v)=>pianoStart(m,v)}};
@@ -926,12 +929,12 @@ function releaseKey(a){a.dead=1;if(--a.ke._n<=0){a.ke._n=0;a.ke.classList.remove
    端末を縦に持ち、左右に傾ける回転(DeviceMotion rotationRate.gamma / 横画面時はbeta)だけを見る。
    ピッチ(前後の傾き)・平行移動の加速度には反応しない。rotationRate が無い端末は DeviceOrientation の gamma 差分で代替 */
 const mo={on:false,busy:false,state:'idle',seen:false,rr:false,ws:0,pend:null,peak:0,po:null};
-const tilt={v:[],armed:true,last:0,hold:0,iv:0};
+const tilt={v:[],aS:true,aP:true,lastS:0,lastP:0,dir:0};   // v: 鳴っている音 / aS,aP: 軸ごとの再発音待機 / dir: 直前の単音の向き(1=左,-1=右)
 const ringFx=ke=>{if(!ke)return;const r=document.createElement('i');r.className='ring';r.onanimationend=()=>r.remove();ke.appendChild(r)};
 function toggleMute(k){k.mute=!k.mute;if(k.mute)releaseTilt(k.id);place(k);save();vib(k.mute?[12,50,12]:18);ringFx(els.get(k.id));
   notify(k.mute?'TILT MUTE ON':'TILT MUTE OFF')}
 
-const motionText=()=>({idle:'TAP TO ENABLE MOTION SENSOR',on:'TILT THE PHONE LEFT / RIGHT TO TEST',denied:'MOTION DENIED · ALLOW IN SETTINGS',none:'NO MOTION SENSOR FOUND'})[mo.state]||'';
+const motionText=()=>({idle:'TAP TO ENABLE MOTION SENSOR',on:'SWING L/R · TILT FWD = HOLD · BACK = STOP',denied:'MOTION DENIED · ALLOW IN SETTINGS',none:'NO MOTION SENSOR FOUND'})[mo.state]||'';
 function motionUI(){if(testing()&&V().type==='shake')$('#vres').textContent=motionText()}
 /* iOS: requestPermission はユーザー操作内で同期的に呼ぶ(await より前に全て呼び出す) */
 async function ensureMotion(force){
@@ -949,54 +952,65 @@ async function ensureMotion(force){
   addEventListener('devicemotion',onMotion);addEventListener('deviceorientation',onOrient);
   mo.on=true;mo.state='on';motionUI();
   setTimeout(()=>{if(!mo.seen){mo.state='none';motionUI()}},2000)}
-const tiltAxis=()=>rot.m?'beta':'gamma';                 // 縦持ち: 端末のy軸まわり(gamma) / 横画面表示: x軸まわり(beta)
-function onMotion(e){const r=e.rotationRate,v=r&&r[tiltAxis()];
-  if(v==null||!isFinite(v))return;
-  mo.rr=true;tiltRate(Math.abs(v)*TILT_RATE_SCALE)}
+/* 単音=画面内の左右の振り(alpha) / 持続音=手前に倒す(beta +) / 停止=奥に倒す(beta -)。UIは常に端末の縦レイアウトなので軸は端末基準 */
+function onMotion(e){const r=e.rotationRate;if(!r||r.alpha==null||r.beta==null)return;
+  const a=+r.alpha,b=+r.beta;if(!isFinite(a)||!isFinite(b))return;
+  mo.rr=true;tiltRate(a*TILT_SIGN_SWING*TILT_RATE_SCALE,b*TILT_SIGN_PITCH*TILT_RATE_SCALE)}
 function onOrient(e){if(mo.rr)return;                      // 代替: 角度の時間差分から角速度を求める
-  const port=!rot.m,a=port?e.gamma:e.beta;if(a==null)return;
-  if(port&&Math.abs(e.beta)>TILT_GIMBAL){mo.po=null;return}
-  const t=e.timeStamp||performance.now(),p=mo.po;mo.po={a,t};if(!p)return;
-  let d=a-p.a;if(port){if(Math.abs(d)>100)return}else d=((d+540)%360)-180;   // ±90°の折り返し/±180°の巻き戻りを除外
-  const dt=(t-p.t)/1000;if(dt<=0||dt>.2)return;
-  tiltRate(Math.abs(d/dt))}
+  const a=e.alpha,b=e.beta;if(a==null||b==null)return;
+  const t=e.timeStamp||performance.now(),p=mo.po;mo.po={a,b,t};if(!p)return;
+  const wr=d=>((d+540)%360)-180,dt=(t-p.t)/1000;if(dt<=0||dt>.2)return;   // 巻き戻りを除外
+  tiltRate(wr(a-p.a)/dt*TILT_SIGN_SWING,wr(b-p.b)/dt*TILT_SIGN_PITCH)}
 function tiltTargets(){
   if(testing()){const v=sk&&V();return v&&v.type==='shake'&&els.get(sk.id)?[v]:[]}   // 設定画面: テスト対象は編集中のパッド
   if(mode!=='play'||document.hidden)return[];
   return keys.map(k=>E(k)).filter(k=>k.type==='shake'&&!k.mute&&(k.notes.length||consOfMother(k.id).length)&&els.get(k.id))}   // 音程未設定でもmotherなら対象
-function tiltRate(w){
-  const t=performance.now();mo.ws+=(w-mo.ws)*.4;mo.seen=true;if(mo.state!=='on'){mo.state='on';motionUI()}
+/* s: 左右の振り(符号=向き) / p: 手前に倒す方向が+ */
+function tiltRate(s,p){
+  const t=performance.now();mo.seen=true;if(mo.state!=='on'){mo.state='on';motionUI()}
   const tg=tiltTargets();
-  if(!tg.length){if(tilt.v.length)releaseTilt();tilt.armed=true;return}
-  const th=Math.min(...tg.map(k=>k.tt)),retrig=Math.max(TILT_RETRIG,th*2.5),rearm=Math.min(TILT_REARM,th*.66);   // パッドごとのしきい値から各判定値を決める
-  if(mo.pend){if(w>mo.peak)mo.peak=w;return}               // ピーク収集中
-  if(!tilt.armed&&w<rearm)tilt.armed=true;
-  const cd=t-tilt.last>=TILT_CD;
-  if(tilt.v.length){                                        // 持続中
-    if(mo.ws>=TILT_SUSTAIN)tilt.hold=t;
-    if(w>=retrig&&tilt.armed&&cd)tiltBegin(w);               // リトリガー
-    else if(t-tilt.hold>TILT_STOP_MS)releaseTilt()}          // 動きが止まった → リリース
-  else if(w>=th&&tilt.armed&&cd)tiltBegin(w)}               // 初回発音
-function tiltBegin(w){tilt.armed=false;tilt.hold=performance.now();
-  if(TILT_WIN<=0){tiltFire(w);return}
-  mo.peak=w;mo.pend=setTimeout(()=>{mo.pend=null;tiltFire(mo.peak)},TILT_WIN)}
-function tiltFire(peak){
-  const tg=tiltTargets().filter(k=>peak>=k.tt);             // 各パッドのしきい値以上の振りだけ発音
-  tilt.last=tilt.hold=performance.now();
-  releaseTilt();if(!tg.length)return;                       // 鳴っている音を先にリリース(再発音)
-  initAudio();const v=curVel(),lv=v<LEVELS[1]?'WEAK':'STRONG';
-  tg.forEach(k=>{const el=els.get(k.id),T=TIMBRES[k.timbre]||TIMBRES.piano;
-    el._n++;el.classList.add('on');ringFx(el);
-    if(!testing()&&consOfMother(k.id).length)advance(k.id);   // mother: 発音(再発音含む)ごとに 星座1→…→通常
-    tilt.v.push({k,el,vs:k.notes.map(m=>T.start(m,v))})});
-  refreshLit();
-  if(!tilt.iv)tilt.iv=setInterval(()=>{if(!mo.pend&&performance.now()-tilt.hold>TILT_STOP_MS+100)releaseTilt()},100);   // イベント途絶時の保険
-  if(testing()){$('#vres').textContent='PEAK '+Math.round(peak)+'°/S · '+lv;$('#vfill').style.width=clamp(peak*100/TILT_MAX,0,100)+'%'}
-  else notify('TILT '+lv+' · '+Math.round(peak)+'°/S',700)}
-function releaseTilt(id){const keep=[];                    // id指定でそのパッドだけ、省略で全て
-  tilt.v.forEach(o=>{if(id&&o.k.id!==id){keep.push(o);return}
-    o.vs.forEach(x=>x.release());if(--o.el._n<=0){o.el._n=0;o.el.classList.remove('on')}});
-  tilt.v=keep;if(!keep.length&&tilt.iv){clearInterval(tilt.iv);tilt.iv=0}refreshLit()}
+  if(!tg.length){if(tilt.v.length)releaseTilt();tilt.aS=tilt.aP=true;tilt.dir=0;return}
+  const th=Math.min(...tg.map(k=>k.tt)),rearm=Math.min(TILT_REARM,th*.66),as=Math.abs(s),ap=Math.abs(p);
+  if(mo.pend){const q=mo.pend,v=(q.kind==='s'?s:p)*q.dir;if(v>q.peak)q.peak=v;return}   // ピーク収集中
+  if(!tilt.aS&&as<rearm)tilt.aS=true;
+  if(!tilt.aP&&ap<rearm)tilt.aP=true;
+  if(tilt.aP&&ap>=th&&ap>as*TILT_DOM&&t-tilt.lastP>=TILT_CD){tilt.aP=false;tiltBegin('p',p>0?1:-1,ap)}
+  else if(tilt.aS&&as>=th&&as>ap*TILT_DOM&&t-tilt.lastS>=TILT_CD){tilt.aS=false;tiltBegin('s',s>0?1:-1,as)}}
+function tiltBegin(kind,dir,v){
+  if(TILT_WIN<=0){tiltFire(kind,dir,v);return}
+  const q={kind,dir,peak:v};q.tm=setTimeout(()=>{mo.pend=null;tiltFire(kind,dir,q.peak)},TILT_WIN);mo.pend=q}
+function relEntry(o){clearTimeout(o.tm);o.vs.forEach(x=>x.release());if(--o.el._n<=0){o.el._n=0;o.el.classList.remove('on')}}
+function tiltInfo(txt,peak){
+  if(testing()){$('#vres').textContent=txt+' · '+Math.round(peak)+'°/S';$('#vfill').style.width=clamp(peak*100/TILT_MAX,0,100)+'%'}
+  else notify(txt+' · '+Math.round(peak)+'°/S',700)}
+function tiltFire(kind,dir,peak){
+  const tg=tiltTargets().filter(k=>peak>=k.tt),now=performance.now();   // 各パッドのしきい値以上の振りだけ発音
+  if(!tg.length)return;
+  if(kind==='s'){                                           // 単音: 直前と同じ向きなら鳴らさない(左→右→左…の交互のみ)
+    if(dir===tilt.dir)return;
+    tilt.dir=dir;tilt.lastS=now;initAudio();const v=curVel();
+    tg.forEach(k=>{const el=els.get(k.id),T=TIMBRES[k.timbre]||TIMBRES.piano;
+      el._n++;el.classList.add('on');ringFx(el);
+      if(!testing()&&consOfMother(k.id).length)advance(k.id);
+      const o={k,el,one:1,t0:now,vs:k.notes.map(m=>T.start(m,v))};
+      o.tm=setTimeout(()=>{tilt.v=tilt.v.filter(x=>x!==o);relEntry(o);refreshLit()},TILT_SINGLE_MS);   // 伸ばさない: 短く止める
+      tilt.v.push(o)});
+    refreshLit();tiltInfo('SINGLE '+(dir>0?'◀ LEFT':'RIGHT ▶'),peak);return}
+  tilt.lastP=now;
+  if(dir>0){                                                // 手前に倒す → 持続音(再度倒すと鳴らし直し)
+    initAudio();const v=curVel();
+    tg.forEach(k=>{releaseTilt(k.id,true);const el=els.get(k.id),T=TIMBRES[k.timbre]||TIMBRES.piano;
+      el._n++;el.classList.add('on');ringFx(el);
+      if(!testing()&&consOfMother(k.id).length)advance(k.id);
+      tilt.v.push({k,el,one:0,t0:now,vs:k.notes.map(m=>T.start(m,v))})});
+    refreshLit();tiltInfo('SUSTAIN ON',peak);return}
+  const ids=new Set(tg.map(k=>k.id)),hit=tilt.v.filter(o=>!o.one&&ids.has(o.k.id)&&now-o.t0>TILT_STOP_GUARD);   // 奥に倒す → 持続音を停止(鳴っていなければ何もしない)
+  if(!hit.length)return;
+  tilt.v=tilt.v.filter(o=>!hit.includes(o));hit.forEach(relEntry);refreshLit();tiltInfo('SUSTAIN OFF',peak)}
+/* id指定でそのパッドだけ / susOnly=持続音だけ。省略で単音・持続音とも全て */
+function releaseTilt(id,susOnly){const keep=[];
+  tilt.v.forEach(o=>{if((id&&o.k.id!==id)||(susOnly&&o.one)){keep.push(o);return}relEntry(o)});
+  tilt.v=keep;refreshLit()}
 
 /* ===== ポインタ処理 ===== */
 /* 画面回転の擬似ロック用: 横向き時は #rt を回転させるので、ポインタ座標を「縦画面上のローカル座標」に直す */

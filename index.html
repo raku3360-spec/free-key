@@ -1291,7 +1291,7 @@ function syncSheet(){
   $('#spt').textContent=sk.name+(star?' — '+c.name:'');
   {const pc=star?c.color:v.color;sheet.style.setProperty('--pc',pc);dd.style.setProperty('--pc',pc);$('#spt').style.color=lum(pc)<.2?'#fff':'#000'}   // 鍵盤(星座ページは星座)の色をUIに反映
   $('#pgd').hidden=pgs.length<2;$('#pgd').innerHTML=pgs.map((id,i)=>'<i data-i="'+i+'"'+(id===pg?' class="on"':'')+'></i>').join('');
-  $('#rowSC').hidden=star;                                                       // 形・色は通常ページのみ(星座ページは星座の色)
+  $('#rowSC').hidden=star;$('#otherBtn').hidden=star;                                                       // 形・色は通常ページのみ(星座ページは星座の色)
   const cb=star?conBlock(c,1):mine.map(x=>conBlock(x,0)).join('');$('#secCon').hidden=!cb;$('#cbox').innerHTML=cb;
   $('#typeB').textContent=shk?'TILT':'KEY';$('#timbreB').textContent=TIMBRES[v.timbre].name;$('#shapeB').innerHTML=SHP[sk.shape];$('#colB').style.setProperty('--c',v.color);
   $$('#sw button').forEach(b=>b.classList.toggle('on',b.dataset.c===v.color));$('#cc').value=v.color;

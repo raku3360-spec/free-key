@@ -828,12 +828,13 @@ function edgeOff(c,id){                                            // 同じペ�
   const i=grp.indexOf(play?c.mother+'>'+id:c.id+'|'+id),n=grp.length;if(n<2)return[0,0];
   const lo=get(c.mother<id?c.mother:id),hi=get(c.mother<id?id:c.mother);if(!lo||!hi)return[0,0];
   const dx=kcx(hi)-kcx(lo),dy=kcy(hi)-kcy(lo),L=Math.hypot(dx,dy)||1,o=(i-(n-1)/2)*8;return[-dy/L*o,dx/L*o]}
-const E=k=>Object.assign({},k,...conSeq.map(id=>k.ov&&k.ov[id]));
+const E=k=>{const e=Object.assign({},k,...conSeq.map(id=>k.ov&&k.ov[id]));OSET.forEach(d=>d.fields.forEach(f=>{e[f]=k[f]}));return e};   // OTHER SETTINGSの項目は星座で変わらない(常に鍵盤本体の値)
 const newConColor=()=>PRESETS.find(p=>!cons.some(c=>c.color===p))||PRESETS[Math.random()*PRESETS.length|0];
 function prune(){                                                  // 壊れた参照・孤立した星座・不要な上書きを掃除(motherは複数星座を持てる)
   cons=cons.filter(c=>{c.children=[...new Set(c.children||[])].filter(id=>id!==c.mother&&get(id));if(!c.color)c.color='#ffffff';delete c.mode;return get(c.mother)&&c.children.length});
   keys.forEach(k=>{if(!k.ov||typeof k.ov!=='object')k.ov={};
-    for(const id of Object.keys(k.ov))if(!cons.some(c=>c.id===id&&c.children.includes(k.id)))delete k.ov[id]});
+    for(const id of Object.keys(k.ov))if(!cons.some(c=>c.id===id&&c.children.includes(k.id)))delete k.ov[id];
+    for(const o of Object.values(k.ov))OSET.forEach(d=>d.fields.forEach(f=>{delete o[f]}))});   // 旧データの上書きを掃除
   [...cst.keys()].forEach(id=>{if(!conById(id))cst.delete(id)});[...mstep.keys()].forEach(id=>{if((mstep.get(id)||0)>consOfMother(id).length)mstep.delete(id)});conSeq=conSeq.filter(id=>conById(id))}
 function refreshAll(){keys.forEach(k=>place(k,1));drawWeb()}
 function conRefresh(c){[c.mother,...c.children].forEach(id=>{const k=get(id);if(k)place(k,1)});refreshLit()}
@@ -920,7 +921,7 @@ function mk(k){if(!['circle','rect','dot'].includes(k.shape))k.shape='circle';if
   e.innerHTML='<div class="g"></div><i class="n"></i><div class="lbl"></div>';
   cvEl.appendChild(e);els.set(k.id,e);place(k)}
 function place(k,nw){const e=els.get(k.id);if(!e)return;const f=E(k),ml=consOfMother(k.id);   // 見た目は「有効な設定」(発動中の星座を反映)
-  e.className='key '+k.shape+(f.type==='shake'?' shake':'')+(f.type==='shake'&&k.mute?' muted':'')+(e._n>0?' on':'')+(f.notes.length?'':' unset')+(ml.length?' mom'+(ml.some(c=>cOn(c.id))?' cn':''):'')+(multi.includes(k.id)?' msel':'')+(sel===k.id?' sel':'')+(uni&&k.id===uni.src?' usrc':'')+(uni&&k.id!==uni.src&&!uniHas(uni.def,k,uni.pg)?' uno':'');
+  e.className='key '+k.shape+(f.type==='shake'?' shake':'')+(f.type==='shake'&&k.mute?' muted':'')+(e._n>0?' on':'')+(f.notes.length?'':' unset')+(ml.length?' mom'+(ml.some(c=>cOn(c.id))?' cn':''):'')+(multi.includes(k.id)?' msel':'')+(sel===k.id?' sel':'')+(uni&&cvi===uni.sp&&k.id===uni.src?' usrc':'')+(uni&&!(cvi===uni.sp&&k.id===uni.src)&&!uniHas(uni.def,k)?' uno':'');
   Object.assign(e.style,{left:k.x+'px',top:k.y+'px',width:k.w+'px',height:k.h+'px'});
   e.style.setProperty('--c',f.color);{const ac=ml.find(c=>cOn(c.id));e.style.setProperty('--mc',ac?ac.color:'')}   // motherのリング色=発動中の星座の色
   e.querySelector('.lbl').textContent=k.name;/* .ringが末尾に追加されるためlastChildは使わない */if(!nw)drawWeb()}
@@ -1124,7 +1125,8 @@ const P=e=>{const X=e.clientX,Y=e.clientY;return rot.m===90?[rot.H-Y,X]:rot.m===
 const loc=e=>{const[lx,ly]=P(e);return[lx-stage.offsetLeft-stage.clientLeft,ly-stage.offsetTop-stage.clientTop]};   // ステージ内ローカル座標
 stage.addEventListener('pointerdown',e=>{
   if(e.target.closest('#pre'))return;if(!$('#pre').hidden){preClose();return}
-  if(uni){const ke=e.target.closest('.key');if(ke)uniToggle(ke.dataset.id);return}   // 設定統一中: パッドのタップで選択/解除   // プリセット画面: 外側タップで閉じる
+  if(uni){if(sliding)return;const ke=e.target.closest('.key');if(ke)uniToggle(ke.dataset.id);
+    else{try{stage.setPointerCapture(e.pointerId)}catch{}const[sx,sy]=P(e);active.set(e.pointerId,{t:'psw',sx,sy})}return}   // 空白の横スワイプ=ページ移動   // 設定統一中: パッドのタップで選択/解除   // プリセット画面: 外側タップで閉じる
   if(sliding)return;
   blurAll();const ke=e.target.closest('.key');
   if(!e.target.closest('#dd,.ddb'))closeDD();
@@ -1235,8 +1237,9 @@ let sk=null,pg=null,otherOn=false,pianoWW=26,pw0=0,wm=[],upos=null;const sheet=$
 const testing=()=>!!(sk&&otherOn&&!sheet.hidden);          // 「その他の設定」を開いている間だけ TILT のテスト対象にする
 (()=>{const sw=$('#sw');PRESETS.forEach(c=>{const b=document.createElement('button');b.dataset.c=c;b.style.setProperty('--c',c);sw.appendChild(b)});
   sw.insertAdjacentHTML('beforeend','<label><input type="color" id="cc"></label>')})();
-const V=()=>pg&&sk.ov&&sk.ov[pg]?{...sk,...sk.ov[pg]}:sk;                       // 表示中ページの設定(星座ページ=通常+上書き)
-const setF=(f,v)=>{if(pg)(sk.ov[pg]=sk.ov[pg]||{})[f]=v;else sk[f]=v};            // 書き込み先もページ別
+const OFLD=OSET.flatMap(d=>d.fields);                                           // OTHER SETTINGSの項目名(星座ページでも鍵盤本体に保存)
+const V=()=>{if(!(pg&&sk.ov&&sk.ov[pg]))return sk;const v={...sk,...sk.ov[pg]};OFLD.forEach(f=>{v[f]=sk[f]});return v};                       // 表示中ページの設定(星座ページ=通常+上書き)
+const setF=(f,v)=>{if(pg&&!OFLD.includes(f))(sk.ov[pg]=sk.ov[pg]||{})[f]=v;else sk[f]=v};            // 書き込み先もページ別
 const pages=()=>[null,...cons.filter(c=>c.children.includes(sk.id)).map(c=>c.id)];   // 通常 → 所属する星座…
 const nChild=n=>n+' CHILD'+(n>1?'REN':'');
 /* 星座アイコン: 星座名から決まる(同じ名前なら常に同じ)小さな星座図形。後で名前→SVGの対応表に差し替え可能 */
@@ -1408,7 +1411,7 @@ function loadState(k,c){select(null);hidePop();clearMulti();releaseTilt();emptyC
 function renderPager(){const pd=$('#pdots');pd.hidden=false;pd.innerHTML=cvs.map((_,i)=>'<i'+(i===cvi?' class="on"':'')+'></i>').join('')}
 function enterPage(n){const p=cvs[n];cvi=n;loadState(p.keys,p.cons);
   if(p.hh){hist=p.hh.hist;hpos=p.hh.hpos}else{hist=[ser()];hpos=0}     // UNDO履歴はページごとに保持
-  clearTimeout(hT);syncUR();save();renderPager();notify('PAGE '+(cvi+1)+' / '+cvs.length,900)}
+  clearTimeout(hT);syncUR();save();renderPager();notify('PAGE '+(cvi+1)+' / '+cvs.length,900);if(uni)uniSync()}
 function gotoPage(n,fresh){histCommit();cvs[cvi].keys=keys;cvs[cvi].cons=cons;cvs[cvi].hh={hist,hpos};
   if(fresh)cvs.splice(n,0,{keys:[],cons:[]});enterPage(n)}
 function delPage(){if(cvs.length<2)return;cvs.splice(cvi,1);enterPage(Math.min(cvi,cvs.length-1));vib(30)}
@@ -1422,7 +1425,7 @@ function ghostHTML(p){const ks=p?p.keys:[];
 function slideReset(){[cvEl,ghL,ghR].forEach(e=>{e.style.transition='';e.style.transform=''});ghL.hidden=ghR.hidden=true;ghL.innerHTML=ghR.innerHTML=''}
 function slideX(a,x){a.x=x;const W=a.W;cvEl.style.transform=`translate3d(${x}px,0,0)`;ghL.style.transform=`translate3d(${x-W}px,0,0)`;ghR.style.transform=`translate3d(${x+W}px,0,0)`}
 function slideStart(a,dx){clearTimeout(a.timer);hidePop();select(null);cvs[cvi].keys=keys;cvs[cvi].cons=cons;
-  const canNew=mode==='edit'&&keys.length>0;      // 編集モードの最終ページ: 中身があれば新しい空ページを作れる(演奏モードは既存ページのみ)
+  const canNew=mode==='edit'&&keys.length>0&&!uni;      // 編集モードの最終ページ: 中身があれば新しい空ページを作れる(演奏モードは既存ページのみ)
   a.t='swipe';a.W=stage.clientWidth;a.bx=dx;a.t0=performance.now();a.hasL=cvi>0;a.newR=cvi>=cvs.length-1;a.hasR=!a.newR||canNew;
   ghL.innerHTML=a.hasL?ghostHTML(cvs[cvi-1]):'';ghR.innerHTML=a.hasR?ghostHTML(a.newR?null:cvs[cvi+1]):'';
   ghL.hidden=!a.hasL;ghR.hidden=!a.hasR;slideX(a,0)}
@@ -1468,34 +1471,33 @@ $('#pdel').onclick=e=>{const p=curPre();if(!p)return;armBtn(e.currentTarget,()=>
     sheet.style.left=x+'px';sheet.style.top=y+'px';upos={id:sk.id,x,y};placePop()});
   const up=e=>{if(d&&e.pointerId===d.id)d=null};h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up)})();
 
-/* ===== 設定統一(UNIFY): OTHER SETTINGS の各項目 → キャンバスで鍵盤を複数選択 → DONE で同じ値に揃える ===== */
-const ctxVal=(k,p)=>p&&k.ov&&k.ov[p]?{...k,...k.ov[p]}:k;     // p=星座ページならその星座の上書き込みの値
-function uniHas(d,k,p){if(p&&!(k.ov&&k.ov[p]))return false;return d.has(ctxVal(k,p))}
+/* ===== 設定統一(UNIFY): OTHER SETTINGS の各項目 → キャンバスで鍵盤を複数選択(全ページ対象) → DONE で同じ値に揃える ===== */
+const pkeys=i=>i===cvi?keys:cvs[i].keys;                      // i番目のページの鍵盤
+const skey=(i,id)=>i+':'+id;                                   // 選択キー(ページ番号:鍵盤ID)
+function uniHas(d,k){return[k,...Object.values(k.ov||{}).map(o=>({...k,...o}))].some(v=>d.has(v))}   // 通常/星座どれかの状態でその設定を持てば対象
 const UNI_ICON='<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 11.2L17 6.8M7 12.8L17 17.2"/></svg>';
 $$('#oth section[data-oset]').forEach(sc=>{const h=sc.querySelector('h3');if(!h)return;   // 各項目の見出しの隣にUNIFYボタンを自動で付ける
   const w=document.createElement('div');w.className='ohd';h.replaceWith(w);w.appendChild(h);
   const b=document.createElement('button');b.className='uni';b.dataset.o=sc.dataset.oset;b.setAttribute('aria-label','UNIFY');b.innerHTML=UNI_ICON+'UNIFY';w.appendChild(b)});
 $('#oth').addEventListener('click',e=>{const b=e.target.closest('.uni');if(b)uniStart(OSET.find(d=>d.id===b.dataset.o))});
-const uniText=()=>{$('#unit').textContent=uni?uni.def.name+'\n'+uni.sel.size+' SELECTED · TAP PADS':''};
-function paintUni(){els.forEach((e,id)=>{const k=get(id);e.classList.toggle('usrc',!!uni&&id===uni.src);e.classList.toggle('uno',!!uni&&id!==uni.src&&!!k&&!uniHas(uni.def,k,uni.pg))})}
+const uniText=()=>{$('#unit').textContent=uni?uni.def.name+'\n'+uni.sel.size+' SELECTED'+(cvs.length>1?' · PAGE '+(cvi+1)+'/'+cvs.length:' · TAP PADS'):''};
+function paintUni(){els.forEach((e,id)=>{const k=get(id),src=!!uni&&cvi===uni.sp&&id===uni.src;e.classList.toggle('usrc',src);e.classList.toggle('uno',!!uni&&!src&&!!k&&!uniHas(uni.def,k))})}
+function uniSync(){if(!uni)return;multi=keys.filter(k=>uni.sel.has(skey(cvi,k.id))).map(k=>k.id);paintMulti();paintUni();uniText()}   // 表示中ページの選択状態を反映
 function uniStart(d){if(!d||!sk||uni)return;const src=sk.id,p=pg;
-  if(!keys.some(k=>k.id!==src&&uniHas(d,k,p))){notify('NO OTHER PAD HAS THIS SETTING',1800);return}
-  uni={def:d,src,pg:p,sel:new Set()};closeSheet();hidePop();select(null);
-  $('#unib').hidden=false;uniText();paintUni()}
-function uniToggle(id){const u=uni,k=get(id);if(!u||!k||id===u.src)return;
-  if(!uniHas(u.def,k,u.pg)){notify('NO '+u.def.name+' ON THIS PAD',1200);return}
-  u.sel.has(id)?u.sel.delete(id):u.sel.add(id);multi=[...u.sel];paintMulti();uniText();vib(8)}
+  if(!cvs.some((_,i)=>pkeys(i).some(k=>!(i===cvi&&k.id===src)&&uniHas(d,k)))){notify('NO OTHER PAD HAS THIS SETTING',1800);return}
+  uni={def:d,src,sp:cvi,pg:p,sel:new Set()};closeSheet();hidePop();select(null);
+  $('#unib').hidden=false;uniSync()}
+function uniToggle(id){const u=uni,k=get(id);if(!u||!k||(cvi===u.sp&&id===u.src))return;
+  if(!uniHas(u.def,k)){notify('NO '+u.def.name+' ON THIS PAD',1200);return}
+  const key=skey(cvi,id);u.sel.has(key)?u.sel.delete(key):u.sel.add(key);uniSync();vib(8)}
 function uniClean(){const u=uni;uni=null;multi=[];paintMulti();els.forEach(e=>e.classList.remove('uno','usrc'));$('#unib').hidden=true;return u}
-function restoreOther(u){const k=get(u.src);if(!k)return;select(k.id);groupPop();           // 元の鍵盤の設定ポップアップ → OTHER SETTINGS へ戻る
+function restoreOther(u){if(cvi!==u.sp)gotoPage(u.sp);const k=get(u.src);if(!k)return;select(k.id);groupPop();   // 元の鍵盤(元のページ)の設定 → OTHER SETTINGS へ戻る
   if(sk&&sk.id===k.id){if(u.pg&&pages().includes(u.pg))pg=u.pg;openOther()}}
 const uniEnd=()=>{const u=uniClean();if(u)restoreOther(u)};
 const uniAbort=()=>{uniClean()};
-function uniDone(){const u=uni;if(!u)return;const src=get(u.src);let n=0;
-  if(src){const sv=ctxVal(src,u.pg);
-    u.sel.forEach(id=>{const t=get(id);if(!t)return;
-      u.def.fields.forEach(f=>{if(sv[f]===undefined)return;const val=JSON.parse(JSON.stringify(sv[f]));
-        if(u.pg)(t.ov[u.pg]=t.ov[u.pg]||{})[f]=val;else t[f]=val});
-      n++});
+function uniDone(){const u=uni;if(!u)return;const src=pkeys(u.sp).find(k=>k.id===u.src);let n=0;
+  if(src){u.sel.forEach(key=>{const i=key.indexOf(':'),pi=+key.slice(0,i),id=key.slice(i+1),t=cvs[pi]&&pkeys(pi).find(k=>k.id===id);if(!t)return;
+      u.def.fields.forEach(f=>{if(src[f]!==undefined)t[f]=JSON.parse(JSON.stringify(src[f]))});n++});
     if(n){releaseTilt();save();refreshAll()}}
   uniEnd();notify(n?'UNIFIED · '+n+' PAD'+(n>1?'S':''):'NOTHING SELECTED',1600);if(n)vib(15)}
 $('#unic').onclick=uniEnd;$('#unid').onclick=uniDone;

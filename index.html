@@ -430,6 +430,12 @@ body[data-mode=edit] #pdots{display:flex}
 .key.usrc{outline:1px solid var(--ac);outline-offset:4px}
 .conc i{display:block;width:16px;height:16px;border-radius:50%;background:var(--c,#fff)}
 .cbr .ddb{margin-top:2px}
+/* ---- v6: SAMPLE音色 — 下部ピアノを音源選択ボタンに置換 ---- */
+#smp{display:none;flex:1;min-width:0;margin:6px 8px;border:1px solid rgba(255,255,255,.4);border-radius:4px;align-items:center;justify-content:center;padding:0 14px;font:400 10px var(--mono);letter-spacing:.14em;text-transform:none}
+#smp span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dock.smp #piano{display:none}
+#dock.smp:not(.off) #smp{display:flex}
+#smpf{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
 </style>
 </head>
 <body data-mode="play">
@@ -465,7 +471,7 @@ body[data-mode=edit] #pdots{display:flex}
       <div id="spb">
         <div class="g2">
           <div><h3 data-f="type">TYPE</h3><button class="ddb" id="typeB"></button></div>
-          <div><h3 data-f="timbre">SOUND</h3><button class="ddb" id="timbreB"></button></div>
+          <div><h3 data-f="timbre,snd">SOUND</h3><button class="ddb" id="timbreB"></button></div>
         </div>
         <div class="g2" id="rowSC"><div><h3>SHAPE</h3><button class="ddb" id="shapeB"></button></div><div><h3>COLOR</h3><button class="ddb" id="colB"><i></i></button></div></div>
         <div id="secCon" hidden><div id="cbox"></div></div>
@@ -483,6 +489,7 @@ body[data-mode=edit] #pdots{display:flex}
       <button id="prb" class="ar" aria-label="PRESET MENU"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg></button>
     </div>
     <div id="piano"><div id="pk"></div></div>
+    <button id="smp"><span id="smpn"></span></button><input type="file" id="smpf" accept=".wav,.mp3,audio/wav,audio/x-wav,audio/mpeg,audio/mp3">
     <div id="pdots" hidden></div>
     <div id="unib" hidden><button class="sm" id="unic">CANCEL</button><span id="unit"></span><button class="sm go" id="unid">DONE</button></div>
   </div>
@@ -583,7 +590,11 @@ const TILT_STOP_SOFT=700;  // ここまでは停止にしきい値の1.5倍を�
 const TILT_START_GUARD=300;// 持続音を停止した直後(ms)は発音を無視(奥→戻しで再発音しない)
 
 /* ===== 音色レジストリ ===== */
-const TIMBRES={piano:{name:'Piano',desc:'SALAMANDER GRAND · SAMPLED',start:(m,v)=>pianoStart(m,v)}};
+const TIMBRES={piano:{name:'Piano',desc:'SALAMANDER GRAND · SAMPLED',start:(m,v)=>pianoStart(m,v)},
+  sample:{name:'Sample',desc:'USER SAMPLE · WAV / MP3',start:()=>null}};
+const SMP_LONG_MS=300;                                   // これ以上押し続けると「長押し」=ループ再生
+const hasS=f=>f.timbre==='sample'?!!f.snd:f.notes.length>0;   // 鳴らせる設定があるか(sample=音源あり / 他=音程あり)
+const startVoices=(k,v)=>k.timbre==='sample'?[sampleStart(k,v)]:k.notes.map(m=>(TIMBRES[k.timbre]||TIMBRES.piano).start(m,v));
 
 /* ===== OTHER SETTINGS レジストリ =====
    新しい項目を足す手順: ① この配列に {id,name,fields:[鍵盤に保存するプロパティ名],has:v=>この設定が有効な鍵盤か} を追加
@@ -923,7 +934,7 @@ function mk(k){if(!['circle','rect','dot'].includes(k.shape))k.shape='circle';if
   e.innerHTML='<div class="g"></div><i class="n"></i><div class="lbl"></div>';
   cvEl.appendChild(e);els.set(k.id,e);place(k)}
 function place(k,nw){const e=els.get(k.id);if(!e)return;const f=E(k),ml=consOfMother(k.id);   // 見た目は「有効な設定」(発動中の星座を反映)
-  e.className='key '+k.shape+(f.type==='shake'?' shake':'')+(f.type==='shake'&&k.mute?' muted':'')+(e._n>0?' on':'')+(f.notes.length?'':' unset')+(ml.length?' mom'+(ml.some(c=>cOn(c.id))?' cn':''):'')+(multi.includes(k.id)?' msel':'')+(sel===k.id?' sel':'')+(uni&&cvi===uni.sp&&k.id===uni.src?' usrc':'')+(uni&&!(cvi===uni.sp&&k.id===uni.src)&&!uniHas(uni.def,k)?' uno':'');
+  e.className='key '+k.shape+(f.type==='shake'?' shake':'')+(f.type==='shake'&&k.mute?' muted':'')+(e._n>0?' on':'')+(hasS(f)?'':' unset')+(ml.length?' mom'+(ml.some(c=>cOn(c.id))?' cn':''):'')+(multi.includes(k.id)?' msel':'')+(sel===k.id?' sel':'')+(uni&&cvi===uni.sp&&k.id===uni.src?' usrc':'')+(uni&&!(cvi===uni.sp&&k.id===uni.src)&&!uniHas(uni.def,k)?' uno':'');
   Object.assign(e.style,{left:k.x+'px',top:k.y+'px',width:k.w+'px',height:k.h+'px'});
   e.style.setProperty('--c',f.color);{const ac=ml.find(c=>cOn(c.id));e.style.setProperty('--mc',ac?ac.color:'')}   // motherのリング色=発動中の星座の色
   e.querySelector('.lbl').textContent=k.name;/* .ringが末尾に追加されるためlastChildは使わない */if(!nw)drawWeb()}
@@ -968,14 +979,14 @@ function setMode(m){if(uni)uniAbort();mode=m;document.body.dataset.mode=m;releas
 
 /* ===== 演奏 ===== */
 function press(ke,e){const k0=get(ke.dataset.id);if(!k0)return;
-  const hasC=consOfMother(k0.id).length>0,k=E(k0);if(!k.notes.length&&!hasC)return;        // 音程未設定でもmotherなら星座を発動できる
+  const hasC=consOfMother(k0.id).length>0,k=E(k0);if(!hasS(k)&&!hasC)return;        // 音程未設定でもmotherなら星座を発動できる
   ke.setPointerCapture(e.pointerId);ke._n++;ke.classList.add('on');
   const r=document.createElement('i');r.className='ring';r.onanimationend=()=>r.remove();ke.appendChild(r);
   const a={t:'play',ke,voices:[],dead:0};active.set(e.pointerId,a);refreshLit();
   if(hasC)advance(k0.id);                                // mother: 発音ごとに 星座1→星座2→…→通常
-  if(!k.notes.length)return;
+  if(!hasS(k))return;
   const v=curVel(),T=TIMBRES[k.timbre]||TIMBRES.piano;   // 空白に触れている間 → WEAK / それ以外 → STRONG
-  a.voices=k.notes.map(m=>T.start(m,v));
+  a.voices=startVoices(k,v);
   flash='VEL '+(v<LEVELS[1]?'WEAK':'STRONG');updateInfo();clearTimeout(press._t);press._t=setTimeout(()=>{flash='';updateInfo()},900)}
 function dropA(a){if(a.timer)clearTimeout(a.timer);                 // 進行中の操作を安全に終了
   if(a.t==='play')releaseKey(a);
@@ -1044,7 +1055,7 @@ function tiltTargets(){
   if(testing())return sk&&els.get(sk.id)?[{...V(),type:'shake'}]:[]   // 設定画面: Keyでも(星座でTILTになる鍵盤として)テストできる
      // 設定画面: テスト対象は編集中のパッド
   if(mode!=='play'||document.hidden)return[];
-  return keys.map(k=>E(k)).filter(k=>k.type==='shake'&&!k.mute&&(k.notes.length||consOfMother(k.id).length)&&els.get(k.id))}   // 音程未設定でもmotherなら対象
+  return keys.map(k=>E(k)).filter(k=>k.type==='shake'&&!k.mute&&(hasS(k)||consOfMother(k.id).length)&&els.get(k.id))}   // 音程未設定でもmotherなら対象
 const sg=(d,v)=>AXN[d]+(v>0?'+':'−');
 /* しきい値メーター: 現在の振り(ピークホールド付き)を、フェーダー(=しきい値)と同じ目盛りで表示 */
 const TMIN=40;
@@ -1103,7 +1114,7 @@ function tiltFire(kind,dir,peak,other){
       tilt.v.filter(o=>o.one&&o.k.id===k.id).forEach(o=>{tilt.v=tilt.v.filter(x=>x!==o);relEntry(o)});   // 同じパッドの前の単音は止めてから鳴らす
       el._n++;el.classList.add('on');ringFx(el);
       if(!testing()&&consOfMother(k.id).length)advance(k.id);
-      const o={k,el,one:1,t0:now,vs:k.notes.map(m=>T.start(m,v))};
+      const o={k,el,one:1,t0:now,vs:startVoices(k,v)};
       o.tm=setTimeout(()=>{tilt.v=tilt.v.filter(x=>x!==o);relEntry(o);refreshLit()},TILT_SINGLE_MS);
       tilt.v.push(o)});
     refreshLit();tiltInfo(tag('SINGLE '+(dir>0?'◀':'▶')),peak);return}
@@ -1114,7 +1125,7 @@ function tiltFire(kind,dir,peak,other){
     tg.forEach(k=>{releaseTilt(k.id,true);const el=els.get(k.id),T=TIMBRES[k.timbre]||TIMBRES.piano;
       el._n++;el.classList.add('on');ringFx(el);
       if(!testing()&&consOfMother(k.id).length)advance(k.id);
-      tilt.v.push({k,el,one:0,t0:now,vs:k.notes.map(m=>T.start(m,v))})});
+      tilt.v.push({k,el,one:0,t0:now,vs:startVoices(k,v)})});
     refreshLit();tiltInfo(tag('SUSTAIN ON'),peak)}}
 /* id指定でそのパッドだけ / susOnly=持続音だけ。省略で単音・持続音とも全て */
 function releaseTilt(id,susOnly){const keep=[];
@@ -1151,12 +1162,12 @@ stage.addEventListener('pointerdown',e=>{
     if(multi.length>1&&multi.includes(k.id)){                  // 複数選択中のパッド → まとめて移動
       ke.setPointerCapture(e.pointerId);const[px,py]=P(e);
       const a={t:'gmove',items:multi.map(id=>{const q=get(id);return{k:q,ox:q.x,oy:q.y}}),sx:px,sy:py,b:gb(multi),moved:0,voices:null};
-      if(k.notes.length){initAudio();const v=LEVELS[1],T=TIMBRES[k.timbre]||TIMBRES.piano;a.voices=k.notes.map(m=>T.start(m,v))}
+      if(hasS(k)){initAudio();const v=LEVELS[1],T=TIMBRES[k.timbre]||TIMBRES.piano;a.voices=startVoices(k,v)}
       active.set(e.pointerId,a);return}
     select(k.id);ke.setPointerCapture(e.pointerId);
     const[px,py]=P(e),a={t:'move',k,sx:px,sy:py,ox:k.x,oy:k.y,moved:0,voices:null};
-    if(k.notes.length){initAudio();const v=LEVELS[1],T=TIMBRES[k.timbre]||TIMBRES.piano;
-      a.voices=k.notes.map(m=>T.start(m,v))}                 // 編集モードでもタップで発音(未設定なら無音)
+    if(hasS(k)){initAudio();const v=LEVELS[1],T=TIMBRES[k.timbre]||TIMBRES.piano;
+      a.voices=startVoices(k,v)}                 // 編集モードでもタップで発音(未設定なら無音)
     active.set(e.pointerId,a);return}
   select(null);const[lx,ly]=P(e),[x,y]=loc(e);
   if(performance.now()-lastEmpty.t<DBL_MS&&Math.hypot(x-lastEmpty.x,y-lastEmpty.y)<60){   // 2回目のタッチ → そのままドラッグで範囲選択
@@ -1265,7 +1276,8 @@ function buildPiano(){const pn=$('#piano'),w=pn.clientWidth;if(!w||w===pw0)retur
     else{d.className='w';d.style.left=wi*WW+'px';d.style.width=WW+'px';if(m%12===0)d.textContent=nn(m);wm.push(m);wi++}
     pk.appendChild(d)}
   pk.style.width=wi*WW+'px';syncPiano();scrollPiano()}
-function syncPiano(){const n=sk?V().notes:[];$$('#pk [data-m]').forEach(d=>d.classList.toggle('sel',n.includes(+d.dataset.m)));
+function syncPiano(){const v=sk?V():null,n=v?v.notes:[],smp=!!v&&v.timbre==='sample';
+  $('#dock').classList.toggle('smp',smp);$('#smpn').textContent=smp?(v.snd&&v.sname?v.sname:'音源を選択'):'';$$('#pk [data-m]').forEach(d=>d.classList.toggle('sel',n.includes(+d.dataset.m)));
   $('#dock').classList.toggle('off',!sk)}
 function scrollPiano(){const n=sk?V().notes:[],m0=n.length?Math.floor(Math.min(...n)/12)*12:48;   // 選択音のあるオクターブ(未設定はC3)を左端に
   const d=$(`#pk [data-m="${clamp(m0,21,108)}"]`);if(d)$('#piano').scrollLeft=d.offsetLeft-1}
@@ -1374,7 +1386,7 @@ function setShape(v){if(pg||!sk)return;sk.shape=v;
     sk.w=sk.h=s;sk.x=clamp(cx-s/2,0,stage.clientWidth-s);sk.y=clamp(cy-s/2,0,stage.clientHeight-s)}
   apply()}
 $('#typeB').onclick=()=>sk&&openDD($('#typeB'),'list',[{v:'key',h:'KEY'},{v:'shake',h:'TILT'}],V().type,val=>{releaseTilt(sk.id);setF('type',val);apply()});   // TILTのセンサー許可は次のタップ/「その他の設定」で要求
-$('#timbreB').onclick=()=>sk&&openDD($('#timbreB'),'list',Object.entries(TIMBRES).map(([id,t])=>({v:id,h:t.name})),V().timbre,val=>{setF('timbre',val);apply()});
+$('#timbreB').onclick=()=>sk&&openDD($('#timbreB'),'list',Object.entries(TIMBRES).map(([id,t])=>({v:id,h:t.name})),V().timbre,val=>{setF('timbre',val);apply();scrollPiano()});
 $('#shapeB').onclick=()=>sk&&openDD($('#shapeB'),'list',Object.keys(SHP).map(v=>({v,h:SHP[v]+v})),sk.shape,setShape);
 let colTarget=null,colCon=false;                                    // 色リストの適用先(鍵盤 / 星座)
 function openCol(btn,cur,fn,con){colTarget=fn;colCon=con;$$('#sw button').forEach(b=>b.classList.toggle('on',b.dataset.c===cur));$('#cc').value=cur;openDD(btn,'color')}
@@ -1512,8 +1524,41 @@ function uniDone(){const u=uni;if(!u)return;const src=pkeys(u.sp).find(k=>k.id==
   uniEnd();notify(n?'UNIFIED · '+n+' PAD'+(n>1?'S':''):'NOTHING SELECTED',1600);if(n)vib(15)}
 $('#unic').onclick=uniEnd;$('#unid').onclick=uniDone;
 
+/* ===== SAMPLE音色: 端末のwav/mp3をIndexedDBに保存して鳴らす =====
+   タップ=最後まで再生 / 長押し(SMP_LONG_MS以上)=終わったら最初から繰り返し、離すと停止 */
+const sbufs=new Map(),sload=new Map();
+function sndLoad(id){if(sbufs.has(id))return Promise.resolve(sbufs.get(id));if(sload.has(id))return sload.get(id);
+  const p=(async()=>{try{const r=await idb.get('snd:'+id);if(!r)return null;ensureCtx();
+      const b=await ac.decodeAudioData(r.ab.slice(0));sbufs.set(id,b);return b}catch{return null}finally{sload.delete(id)}})();
+  sload.set(id,p);return p}
+function sndPreload(){const ids=new Set(),scan=ks=>ks.forEach(k=>{if(k.snd)ids.add(k.snd);Object.values(k.ov||{}).forEach(o=>o&&o.snd&&ids.add(o.snd))});
+  cvs.forEach(p=>scan(p.keys));scan(keys);presets.forEach(p=>scan(p.keys));ids.forEach(sndLoad)}
+function sampleStart(k,vel){
+  const id=k.snd;let src=null,out=null,buf=null,held=true,long=false,dead=false,ended=true,tm=null;
+  const gain=(.2+.8*Math.pow(vel,1.3))*.9;
+  const go=(b,loop)=>{if(dead)return;const s=ac.createBufferSource(),o=ac.createGain();
+    s.buffer=b;s.loop=loop;o.gain.value=gain;s.connect(o);o.connect(bus);
+    s.onended=()=>{if(src===s){ended=true;try{o.disconnect()}catch{}}};
+    src=s;out=o;ended=false;s.start()};
+  if(id){const b=sbufs.get(id);
+    if(b){buf=b;go(b,false)}else sndLoad(id).then(b=>{if(b&&!dead){buf=b;go(b,long)}})}
+  tm=setTimeout(()=>{if(dead||!held)return;long=true;                  // 長押し確定: ループON(既に終わっていれば頭から再開)
+    if(src&&!ended)src.loop=true;else if(buf)go(buf,true)},SMP_LONG_MS);
+  return{release(){if(!held)return;held=false;clearTimeout(tm);
+    if(!long)return;                                                   // タップ: そのまま最後まで鳴らす
+    dead=true;if(!src||!out)return;const x=ac.currentTime;
+    out.gain.cancelScheduledValues(x);out.gain.setValueAtTime(out.gain.value,x);out.gain.setTargetAtTime(0,x,.03);
+    try{src.stop(x+.25)}catch{}}}}
+$('#smp').onclick=()=>{if(sk&&V().timbre==='sample')$('#smpf').click()};
+$('#smpf').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f||!sk)return;const k=sk;
+  try{initAudio();const ab=await f.arrayBuffer(),b=await ac.decodeAudioData(ab.slice(0)),id='s'+Date.now().toString(36)+(uidN++).toString(36);
+    await idb.set('snd:'+id,{name:f.name,ab});sbufs.set(id,b);
+    if(sk!==k)return;setF('snd',id);setF('sname',f.name);apply();
+    const vs=sampleStart(V(),.8);setTimeout(()=>vs.release(),100)}      // 設定直後に試聴
+  catch{notify('CANNOT LOAD AUDIO FILE',2200)}};
+
 /* ===== 起動 ===== */
-ensureCtx();keys.forEach(mk);prune();drawWeb();save();hist=[ser()];hpos=0;syncUR();setMode('play');loadRecorded();
+ensureCtx();keys.forEach(mk);prune();drawWeb();save();hist=[ser()];hpos=0;syncUR();setMode('play');loadRecorded();sndPreload();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch{}
 ['pointerdown','touchstart','pointerup','touchend','click'].forEach(ev=>addEventListener(ev,()=>{
   const g=ev==='pointerup'||ev==='touchend'||ev==='click';wake(g);

@@ -478,8 +478,9 @@ body[data-mode=edit] #pdots{display:flex}
           <div><h3 data-f="timbre,snd">SOUND</h3><button class="ddb" id="timbreB"></button></div>
         </div>
         <div class="g2" id="rowSC"><div><h3>SHAPE</h3><button class="ddb" id="shapeB"></button></div><div><h3>COLOR</h3><button class="ddb" id="colB"><i></i></button></div></div>
-        <div id="secCon" hidden><div id="cbox"></div></div>
         <button class="sbtn" id="otherBtn">OTHER SETTINGS ›</button>
+        <button class="sbtn" id="moreBtn" hidden>MORE ▾</button>
+        <div id="secCon" hidden><div id="cbox"></div></div>
       </div></div></div>
       <div id="pgd" hidden></div>
             
@@ -1197,8 +1198,7 @@ stage.addEventListener('pointerdown',e=>{
       active.set(e.pointerId,a);return}
     select(k.id);ke.setPointerCapture(e.pointerId);
     const[px,py]=P(e),a={t:'move',k,sx:px,sy:py,ox:k.x,oy:k.y,moved:0,voices:null};
-    if(hasS(k)){initAudio();const v=LEVELS[1],T=TIMBRES[k.timbre]||TIMBRES.piano;
-      a.voices=startVoices(k,v)}                 // 編集モードでもタップで発音(未設定なら無音)
+    {const ek=eff(k,startPg(k));if(hasS(ek)){initAudio();a.voices=startVoices(ek,LEVELS[1])}}   // 編集モードでもタップで発音。星座ページを開く鍵盤はその星座の設定で試聴                 // 編集モードでもタップで発音(未設定なら無音)
     active.set(e.pointerId,a);return}
   select(null);const[lx,ly]=P(e),[x,y]=loc(e);
   if(performance.now()-lastEmpty.t<DBL_MS&&Math.hypot(x-lastEmpty.x,y-lastEmpty.y)<60){   // 2回目のタッチ → そのままドラッグで範囲選択
@@ -1280,7 +1280,7 @@ function deleteKey(id){releaseTilt(id);
   hidePop();drawWeb();save();hint()}
 
 /* ===== 鍵盤設定ポップアップ(鍵盤を選択すると出る) / 音程設定ピアノ(画面下部ドック) ===== */
-let sk=null,pg=null,otherOn=false,pianoWW=26,pw0=0,wm=[],upos=null;const sheet=$('#sheet');
+let sk=null,pg=null,otherOn=false,pianoWW=26,pw0=0,wm=[],upos=null,pscroll=-1,lastPg=null,moreOn=false;const sheet=$('#sheet');
 const testing=()=>!!(sk&&otherOn&&!sheet.hidden);          // 「その他の設定」を開いている間だけ TILT のテスト対象にする
 (()=>{const sw=$('#sw');PRESETS.forEach(c=>{const b=document.createElement('button');b.dataset.c=c;b.style.setProperty('--c',c);sw.appendChild(b)});
   sw.insertAdjacentHTML('beforeend','<label><input type="color" id="cc"></label>')})();
@@ -1288,6 +1288,8 @@ const OFLD=OSET.flatMap(d=>d.fields);                                           
 const V=()=>{if(!(pg&&sk.ov&&sk.ov[pg]))return sk;const v={...sk,...sk.ov[pg]};OFLD.forEach(f=>{v[f]=sk[f]});return v};                       // 表示中ページの設定(星座ページ=通常+上書き)
 const setF=(f,v)=>{if(pg&&!OFLD.includes(f))(sk.ov[pg]=sk.ov[pg]||{})[f]=v;else sk[f]=v};            // 書き込み先もページ別
 const pages=()=>[null,...cons.filter(c=>c.children.includes(sk.id)).map(c=>c.id)];   // 通常 → 所属する星座…
+const startPg=k=>lastPg&&cons.some(c=>c.id===lastPg&&c.children.includes(k.id))?lastPg:null;   // 直前に閉じた時の星座を、この鍵盤も持っていればそのページから
+const eff=(k,p)=>p&&k.ov&&k.ov[p]?{...k,...k.ov[p]}:k;                                              // 星座ページp時の有効な設定
 const nChild=n=>n+' CHILD'+(n>1?'REN':'');
 /* 星座アイコン: 星座名から決まる(同じ名前なら常に同じ)小さな星座図形。後で名前→SVGの対応表に差し替え可能 */
 function conIcon(c){let h=2166136261;for(const ch of c.name)h=Math.imul(h^ch.charCodeAt(0),16777619)>>>0;
@@ -1303,15 +1305,16 @@ const conBlock=(c,star)=>`<div class="cb"><div class="cbh"><div class="cico" sty
 
 /* --- 画面下部: 2オクターブ表示のピアノ(選択中の音は円マーク) --- */
 function buildPiano(){const pn=$('#piano'),w=pn.clientWidth;if(!w||w===pw0)return;pw0=w;
-  const WW=w/14,pk=$('#pk');pianoWW=WW;pk.textContent='';wm=[];let wi=0;
+  const WW=w/14,pk=$('#pk'),prevWW=pianoWW;pianoWW=WW;pk.textContent='';wm=[];let wi=0;
   for(let m=21;m<=108;m++){const d=document.createElement('div');d.dataset.m=m;
     if([1,3,6,8,10].includes(m%12)){d.className='b';d.style.width=WW*.6+'px';d.style.left=wi*WW-WW*.3+'px'}
     else{d.className='w';d.style.left=wi*WW+'px';d.style.width=WW+'px';if(m%12===0)d.textContent=nn(m);wm.push(m);wi++}
     pk.appendChild(d)}
-  pk.style.width=wi*WW+'px';syncPiano();scrollPiano()}
+  pk.style.width=wi*WW+'px';syncPiano();if(pscroll>=0){pscroll=pscroll*WW/prevWW;$('#piano').scrollLeft=pscroll}else scrollPiano()}   // 初回だけ選択音のオクターブへ。以降はスクロール位置を維持
 function syncPiano(){const v=sk?V():null,n=v?v.notes:[],smp=!!v&&v.timbre==='sample';
   $('#dock').classList.toggle('smp',smp);$('#smpn').textContent=smp?(v.snd&&v.sname?v.sname:'音源を選択'):'';$$('#pk [data-m]').forEach(d=>d.classList.toggle('sel',n.includes(+d.dataset.m)));
-  $('#dock').classList.toggle('off',!sk)}
+  $('#dock').classList.toggle('off',!sk);
+  {const pn=$('#piano');if(pscroll>=0&&pn.clientWidth)pn.scrollLeft=pscroll}}   // 非表示で失われたスクロール位置を復元
 function scrollPiano(){const n=sk?V().notes:[],m0=n.length?Math.floor(Math.min(...n)/12)*12:48;   // 選択音のあるオクターブ(未設定はC3)を左端に
   const d=$(`#pk [data-m="${clamp(m0,21,108)}"]`);if(d)$('#piano').scrollLeft=d.offsetLeft-1}
 try{new ResizeObserver(()=>buildPiano()).observe($('#piano'))}catch{}
@@ -1340,7 +1343,7 @@ function syncSheet(){
   {const pc=star?c.color:v.color;sheet.style.setProperty('--pc',pc);dd.style.setProperty('--pc',pc);$('#spt').style.color=lum(pc)<.2?'#fff':'#000'}   // 鍵盤(星座ページは星座)の色をUIに反映
   $('#pgd').hidden=pgs.length<2;$('#pgd').innerHTML=pgs.map((id,i)=>'<i data-i="'+i+'"'+(id===pg?' class="on"':'')+'></i>').join('');
   $('#rowSC').hidden=star;$('#otherBtn').hidden=star;                                                       // 形・色は通常ページのみ(星座ページは星座の色)
-  const cb=star?conBlock(c,1):mine.map(x=>conBlock(x,0)).join('');$('#secCon').hidden=!cb;$('#cbox').innerHTML=cb;
+  const cb=star?conBlock(c,1):mine.map(x=>conBlock(x,0)).join('');$('#moreBtn').hidden=!cb||star;$('#moreBtn').textContent=moreOn?'LESS ▴':'MORE ▾';$('#secCon').hidden=!cb||(!star&&!moreOn);   // MOREで折りたたむのはmother(通常ページ)のみ。child(星座ページ)は常に表示$('#cbox').innerHTML=cb;
   $('#typeB').textContent=shk?'TILT':'KEY';$('#timbreB').textContent=TIMBRES[v.timbre].name;$('#shapeB').innerHTML=SHP[sk.shape];$('#colB').style.setProperty('--c',v.color);
   if(!colCon){$$('#sw button').forEach(b=>b.classList.toggle('on',b.dataset.c===v.color));$('#cc').value=v.color}
   OSET.forEach(d=>{const sc=$('#oth [data-oset="'+d.id+'"]');if(sc)sc.hidden=!uniHas(d,sk)});$('#onone').hidden=OSET.some(d=>uniHas(d,sk));$('#creset').hidden=!star;
@@ -1349,10 +1352,10 @@ function syncSheet(){
   $$('h3[data-f]').forEach(h=>h.classList.toggle('ov',star&&h.dataset.f.split(',').some(f=>f in ov)));   // ●=この星座で上書き中の項目
   syncPiano()}
 const apply=()=>{place(sk);updateBox();save();syncSheet()};
-function openSheet(k){releaseTilt();sk=k;pg=null;otherOn=false;$('#oth').hidden=true;sheet.classList.remove('big');closeDD();sheet.hidden=false;syncSheet();placeSheet();scrollPiano()}
-function closeSheet(){closeDD();if(!sk&&sheet.hidden)return;sheet.classList.remove('big');releaseTilt();blurAll();sheet.hidden=true;$('#oth').hidden=true;sk=null;pg=null;otherOn=false;syncPiano()}
+function openSheet(k){if(sk)lastPg=pg;releaseTilt();sk=k;pg=startPg(k);moreOn=false;otherOn=false;$('#oth').hidden=true;sheet.classList.remove('big');closeDD();sheet.hidden=false;syncSheet();placeSheet()}
+function closeSheet(){closeDD();if(!sk&&sheet.hidden)return;if(sk)lastPg=pg;sheet.classList.remove('big');releaseTilt();blurAll();sheet.hidden=true;$('#oth').hidden=true;sk=null;pg=null;otherOn=false;syncPiano()}
 /* ページ切替: 下のドット(タップ) / 横スワイプ。通常 → 星座A → 星座B → … */
-function goTo(i){if(sws)return;const p=pages();if(i<0||i>=p.length||p[i]===pg)return;releaseTilt();pg=p[i];closeDD();syncSheet();placeSheet();scrollPiano();
+function goTo(i){if(sws)return;const p=pages();if(i<0||i>=p.length||p[i]===pg)return;releaseTilt();pg=p[i];closeDD();syncSheet();placeSheet();
   $('#spb').animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'})}
 const goPage=d=>{const p=pages();if(p.length<2)return;goTo((p.indexOf(pg)+d+p.length)%p.length)};
 $('#pgd').onclick=e=>{const i=e.target.closest('i');if(i)goTo(+i.dataset.i)};
@@ -1364,7 +1367,7 @@ function ghostOf(id){const o=pg;pg=id;syncSheet();                    // 隣の�
 function swX(a,x){a.x=x;const W=a.W;spp.style.transform=`translate3d(${x}px,0,0)`;
   if(a.gl)a.gl.style.transform=`translate3d(${x-W}px,0,0)`;if(a.gr)a.gr.style.transform=`translate3d(${x+W}px,0,0)`}
 function swStart(a,dx){closeDD();const p=pages(),i=p.indexOf(pg);
-  a.pl=i>0?p[i-1]:undefined;a.pr=i<p.length-1?p[i+1]:undefined;a.hasL=i>0;a.hasR=i<p.length-1;
+  const n=p.length;a.pl=p[(i-1+n)%n];a.pr=p[(i+1)%n];a.hasL=a.hasR=n>1;   // 端でさらにスワイプすると反対の端へ(一周)
   a.gl=a.hasL?ghostOf(a.pl):null;a.gr=a.hasR?ghostOf(a.pr):null;
   if(a.gl)spw.appendChild(a.gl);if(a.gr)spw.appendChild(a.gr);
   a.W=spw.clientWidth;a.bx=dx;a.t0=performance.now();a.on=1;swX(a,0)}
@@ -1372,7 +1375,7 @@ function swEnd(a,cancel){const x=a.x,W=a.W,dir=x<0?1:-1,dt=Math.max(1,performanc
   const go=!cancel&&ok&&(Math.abs(x)>W*.3||(Math.abs(x)>36&&Math.abs(x)/dt>.4));
   sws=1;[spp,a.gl,a.gr].forEach(e=>e&&(e.style.transition='transform .22s cubic-bezier(.2,.7,.3,1)'));swX(a,go?-dir*W:0);
   setTimeout(()=>{
-    if(go&&sk){releaseTilt();pg=dir>0?a.pr:a.pl;syncSheet();placeSheet();scrollPiano();$('#spb').scrollTop=0;vib(8)}
+    if(go&&sk){releaseTilt();pg=dir>0?a.pr:a.pl;syncSheet();placeSheet();$('#spb').scrollTop=0;vib(8)}
     if(a.gl)a.gl.remove();if(a.gr)a.gr.remove();spp.style.transition='';spp.style.transform='';sws=0},240)}
 let swT=null;
 function swOff(){if(!swT)return;swT.removeEventListener('touchmove',swMove);swT.removeEventListener('touchend',swUp);swT.removeEventListener('touchcancel',swCan);swT=null}
@@ -1409,7 +1412,7 @@ $('#oback').onclick=()=>{otherOn=false;releaseTilt();$('#oth').hidden=true;sheet
 $('#secTilt').addEventListener('click',()=>ensureMotion(true));
 $('#pedseg').onclick=e=>{const b=e.target.closest('button');if(!b||!sk)return;releaseTilt(sk.id);setF('sp',b.dataset.v==='1');apply()};
 $('#ts').oninput=e=>{const v=+e.target.value;setF('tt',v);tlab(v);meterSet(mo.mv||0);save()};
-$('#creset').onclick=()=>{if(pg&&sk.ov[pg]){releaseTilt(sk.id);sk.ov[pg]={};save();syncSheet();scrollPiano();notify('RESET TO NORMAL')}};
+$('#creset').onclick=()=>{if(pg&&sk.ov[pg]){releaseTilt(sk.id);sk.ov[pg]={};save();syncSheet();notify('RESET TO NORMAL')}};
 
 const SHP={circle:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></svg>',
   rect:'<svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/></svg>',
@@ -1420,7 +1423,7 @@ function setShape(v){if(pg||!sk)return;sk.shape=v;
     sk.w=sk.h=s;sk.x=clamp(cx-s/2,0,stage.clientWidth-s);sk.y=clamp(cy-s/2,0,stage.clientHeight-s)}
   apply()}
 $('#typeB').onclick=()=>sk&&openDD($('#typeB'),'list',[{v:'key',h:'KEY'},{v:'shake',h:'TILT'}],V().type,val=>{releaseTilt(sk.id);setF('type',val);apply()});   // TILTのセンサー許可は次のタップ/「その他の設定」で要求
-$('#timbreB').onclick=()=>sk&&openDD($('#timbreB'),'list',Object.entries(TIMBRES).map(([id,t])=>({v:id,h:t.name})),V().timbre,val=>{setF('timbre',val);apply();scrollPiano()});
+$('#timbreB').onclick=()=>sk&&openDD($('#timbreB'),'list',Object.entries(TIMBRES).map(([id,t])=>({v:id,h:t.name})),V().timbre,val=>{setF('timbre',val);apply()});
 $('#shapeB').onclick=()=>sk&&openDD($('#shapeB'),'list',Object.keys(SHP).map(v=>({v,h:SHP[v]+v})),sk.shape,setShape);
 let colTarget=null,colCon=false;                                    // 色リストの適用先(鍵盤 / 星座)
 function openCol(btn,cur,fn,con){colTarget=fn;colCon=con;$$('#sw button').forEach(b=>b.classList.toggle('on',b.dataset.c===cur));$('#cc').value=cur;openDD(btn,'color')}
@@ -1436,6 +1439,7 @@ function audition(notes,vel,ms){if(!notes.length)return;initAudio();const T=TIMB
   const vs=notes.map(m=>T.start(m,vel));setTimeout(()=>vs.forEach(v=>v.release()),ms)}
 /* 星座ブロック: 色変更 / 解散(mother) / 星座から外す(child)。削除系は2段階タップで確定 */
 let dT;
+$('#moreBtn').onclick=()=>{moreOn=!moreOn;closeDD();syncSheet();placeSheet()};
 $('#cbox').onclick=e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.cc){const c=conById(b.dataset.cc);if(c)openCol(b,c.color,v=>{c.color=v;save();refreshAll();syncSheet()},true);return}
   if(b.dataset.dis||b.dataset.unl){
@@ -1443,7 +1447,7 @@ $('#cbox').onclick=e=>{const b=e.target.closest('button');if(!b)return;
     clearTimeout(dT);
     if(b.dataset.dis)cons=cons.filter(x=>x.id!==b.dataset.dis);
     else{const c=conById(b.dataset.unl);if(c)c.children=c.children.filter(x=>x!==sk.id);pg=null}
-    prune();refreshAll();save();syncSheet();placeSheet();scrollPiano();vib(30)}};
+    prune();refreshAll();save();syncSheet();placeSheet();vib(30)}};
 $('#cbox').oninput=e=>{const i=e.target;if(i.type==='color'&&i.dataset.id){const c=conById(i.dataset.id);if(c){c.color=i.value;save();refreshAll()}}};   // 色選択中は再描画しない
 /* UNDO/REDO: 編集のたびに(0.35秒まとめて)状態を記録し、鍵盤と星座を丸ごと復元する */
 function ser(){return JSON.stringify({k:keys,c:cons})}
@@ -1453,6 +1457,7 @@ function histLater(){clearTimeout(hT);hT=setTimeout(histCommit,350)}
 function histGo(d){histCommit();const n=hpos+d;if(n<0||n>=hist.length)return;hpos=n;const o=JSON.parse(hist[n]);
   loadState(o.k,o.c);hist[hpos]=ser();save();syncUR();vib(10)}
 $('#undo').onclick=()=>histGo(-1);$('#redo').onclick=()=>histGo(1);
+$('#piano').addEventListener('scroll',()=>{const pn=$('#piano');if(pn.clientWidth)pscroll=pn.scrollLeft},{passive:true});
 buildPiano();
 
 /* ===== ページ(複数キャンバス) / プリセット ===== */

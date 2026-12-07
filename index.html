@@ -448,6 +448,10 @@ body[data-mode=edit] #pdots{display:flex}
             <div id="vmeter"><i id="vtrack"><i id="vfill"></i></i><input type="range" id="ts" min="40" max="600" step="10"><output id="tout"></output></div>
             <div class="vh" id="vres"></div>
           </section>
+          <section id="secPed" data-oset="sp" hidden><h3>SUSTAIN PEDAL</h3>
+            <div class="seg" id="pedseg"><button data-v="0">OFF</button><button data-v="1">ON</button></div>
+            <div class="vh">PIANO ONLY · PEDAL IS DOWN WHILE THIS PAD SOUNDS</div>
+          </section>
           <div class="vh" id="onone">NO OTHER SETTINGS FOR THIS PAD TYPE YET</div>
           <button class="sm" id="creset" hidden style="margin-top:16px">RESET TO NORMAL</button>
         </div>
@@ -594,13 +598,26 @@ const TIMBRES={piano:{name:'Piano',desc:'SALAMANDER GRAND · SAMPLED',start:(m,v
   sample:{name:'Sample',desc:'USER SAMPLE · WAV / MP3',start:()=>null}};
 const SMP_LONG_MS=300;                                   // これ以上押し続けると「長押し」=ループ再生
 const hasS=f=>f.timbre==='sample'?!!f.snd:f.notes.length>0;   // 鳴らせる設定があるか(sample=音源あり / 他=音程あり)
-const startVoices=(k,v)=>k.timbre==='sample'?[sampleStart(k,v)]:k.notes.map(m=>(TIMBRES[k.timbre]||TIMBRES.piano).start(m,v));
+/* ===== サステインペダル =====
+   サステインONのピアノ鍵盤が発音している間 = ペダルが踏まれた状態(ped.n>0)。
+   踏まれている間に離されたピアノの音は止めずに保留(ped.hold)し、ペダルONの鍵盤が全て離れた時にまとめて止める。ピアノ以外の音色は対象外 */
+const ped={n:0,hold:[]};
+function pedFlush(){ped.n=0;const h=ped.hold;ped.hold=[];h.forEach(g=>g())}
+function pianoVoices(k,v){const vs=k.notes.map(m=>TIMBRES.piano.start(m,v)),src=!!k.sp;let done=0;
+  if(src)ped.n++;                                            // この鍵盤が鳴っている間ペダルを踏む
+  return[{release(){if(done)return;done=1;
+    const rl=()=>vs.forEach(x=>x&&x.release());
+    if(src)ped.n=Math.max(0,ped.n-1);                        // ペダルON鍵盤を離す → ペダルも離れる
+    if(ped.n>0){ped.hold.push(rl);return}                    // まだ踏まれている → 音を保留
+    const h=ped.hold;ped.hold=[];h.forEach(g=>g());rl()}}]}  // ペダルが離れた → 保留中の音と自分の音を止める
+const startVoices=(k,v)=>k.timbre==='sample'?[sampleStart(k,v)]:k.timbre==='piano'?pianoVoices(k,v):k.notes.map(m=>(TIMBRES[k.timbre]||TIMBRES.piano).start(m,v));
 
 /* ===== OTHER SETTINGS レジストリ =====
    新しい項目を足す手順: ① この配列に {id,name,fields:[鍵盤に保存するプロパティ名],has:v=>この設定が有効な鍵盤か} を追加
    ② index.html の #oth 内に <section data-oset="id"><h3>…</h3>…</section> を追加(UNIFYボタンは自動で付く)
    UNIFY(設定統一)は fields の値を、has を満たす他の鍵盤へコピーする */
-const OSET=[{id:'tt',name:'TILT THRESHOLD',fields:['tt'],has:v=>v.type==='shake'}];
+const OSET=[{id:'tt',name:'TILT THRESHOLD',fields:['tt'],has:v=>v.type==='shake'},
+  {id:'sp',name:'SUSTAIN PEDAL',fields:['sp'],has:v=>v.timbre==='piano'}];
 
 /* ===== 音源設定(ここを調整) ===== */
 const REC={
@@ -895,6 +912,19 @@ function hitKey(x,y,ex){for(let i=keys.length-1;i>=0;i--){const k=keys[i];if(k.i
   if(k.shape!=='rect'){const rx=k.w/2,ry=k.h/2,dx=(x-k.x-rx)/rx,dy=(y-k.y-ry)/ry;if(dx*dx+dy*dy>1)continue}
   return k}return null}
 
+/* ===== スライド演奏: 指を滑らせて鍵盤に触れたらタップと同じ動作(KEY=発音 / TILT=ミュート切替)。鍵盤から出ると離した扱い ===== */
+const inKey=(k,x,y)=>{if(x<k.x||x>k.x+k.w||y<k.y||y>k.y+k.h)return false;
+  if(k.shape==='rect')return true;const rx=k.w/2,ry=k.h/2,dx=(x-k.x-rx)/rx,dy=(y-k.y-ry)/ry;return dx*dx+dy*dy<=1};
+function slidePlay(e,a){const[x,y]=loc(e),h=hitKey(x,y),hid=h?h.id:null;if(hid===a.sid)return;
+  if(a.sp){releaseKey(a.sp);a.sp=null}
+  a.sid=hid;if(!h)return;
+  a.touched=1;emptySet(e.pointerId,false);                        // 滑らせている指自身は空白タッチ(WEAK)扱いにしない
+  const ke=els.get(h.id);if(!ke)return;
+  if(E(h).type==='shake'){toggleMute(h);return}
+  initAudio();a.sp=startKey(ke)}
+function slideFromKey(e,a,mx,my,dx,dy){if(Math.hypot(dx,dy)<14)return;      // 少しの指のぶれでは離さない
+  const[x,y]=loc(e),own=get(a.ke.dataset.id);if(own&&inKey(own,x,y))return;
+  releaseKey(a);const b={t:'psw',sx:mx,sy:my,sid:null,sp:null,touched:1};active.set(e.pointerId,b);slidePlay(e,b)}
 function updateInfo(){const[st,tx]=pianoStatus(),lv=$('#lov');   // 状態・通知は画面上部の細いピルに表示(横向きでも読める向き)
   const paused=ever&&ac&&ac.state!=='running'&&!document.hidden;
   const m=flash||(paused?'AUDIO '+ac.state.toUpperCase()+' · TAP TO RESUME':st!=='ready'?tx:'');
@@ -929,7 +959,7 @@ function refreshLit(){
 /* ===== 描画 ===== */
 function mk(k){if(!['circle','rect','dot'].includes(k.shape))k.shape='circle';if(!Array.isArray(k.notes))k.notes=[];if(typeof k.label!=='string')k.label='';delete k.vm;delete k.vt;delete k.vl;delete k.vs;k.tt=clamp(+k.tt>0?Math.round(+k.tt):TILT_TRIG,40,TILT_MAX);
   if(!TIMBRES[k.timbre])k.timbre='piano';if(!k.name)k.name=newPlanet();if(!k.ov||typeof k.ov!=='object')k.ov={};   // 鍵盤名は自動(惑星名)
-  k.type=k.type==='shake'?'shake':'key';k.mute=!!k.mute;      // 未指定は通常鍵盤(後方互換)
+  k.type=k.type==='shake'?'shake':'key';k.mute=!!k.mute;k.sp=!!k.sp;      // 未指定は通常鍵盤(後方互換)
   const e=document.createElement('div');e.dataset.id=k.id;e._n=0;
   e.innerHTML='<div class="g"></div><i class="n"></i><div class="lbl"></div>';
   cvEl.appendChild(e);els.set(k.id,e);place(k)}
@@ -978,17 +1008,18 @@ function setMode(m){if(uni)uniAbort();mode=m;document.body.dataset.mode=m;releas
   hidePop();preClose();slideReset();select(null);updateInfo();hint();renderPager()}
 
 /* ===== 演奏 ===== */
-function press(ke,e){const k0=get(ke.dataset.id);if(!k0)return;
-  const hasC=consOfMother(k0.id).length>0,k=E(k0);if(!hasS(k)&&!hasC)return;        // 音程未設定でもmotherなら星座を発動できる
-  ke.setPointerCapture(e.pointerId);ke._n++;ke.classList.add('on');
+function press(ke,e){const a=startKey(ke);if(!a)return;ke.setPointerCapture(e.pointerId);const[px,py]=P(e);a.sx=px;a.sy=py;active.set(e.pointerId,a)}
+function startKey(ke){const k0=get(ke.dataset.id);if(!k0)return null;   // 発音処理本体(タップ/スライド共通)。鳴らせなければnull
+  const hasC=consOfMother(k0.id).length>0,k=E(k0);if(!hasS(k)&&!hasC)return null;        // 音程未設定でもmotherなら星座を発動できる
+  ke._n++;ke.classList.add('on');
   const r=document.createElement('i');r.className='ring';r.onanimationend=()=>r.remove();ke.appendChild(r);
-  const a={t:'play',ke,voices:[],dead:0};active.set(e.pointerId,a);refreshLit();
+  const a={t:'play',ke,voices:[],dead:0};refreshLit();
   if(hasC)advance(k0.id);                                // mother: 発音ごとに 星座1→星座2→…→通常
-  if(!hasS(k))return;
+  if(!hasS(k))return a;
   const v=curVel(),T=TIMBRES[k.timbre]||TIMBRES.piano;   // 空白に触れている間 → WEAK / それ以外 → STRONG
   a.voices=startVoices(k,v);
-  flash='VEL '+(v<LEVELS[1]?'WEAK':'STRONG');updateInfo();clearTimeout(press._t);press._t=setTimeout(()=>{flash='';updateInfo()},900)}
-function dropA(a){if(a.timer)clearTimeout(a.timer);                 // 進行中の操作を安全に終了
+  flash='VEL '+(v<LEVELS[1]?'WEAK':'STRONG');updateInfo();clearTimeout(press._t);press._t=setTimeout(()=>{flash='';updateInfo()},900);return a}
+function dropA(a){if(a.timer)clearTimeout(a.timer);if(a.sp){releaseKey(a.sp);a.sp=null}                 // 進行中の操作を安全に終了
   if(a.t==='play')releaseKey(a);
   else if(a.t==='link'){a.rb.remove();els.forEach(x=>x.classList.remove('ltg'))}else stopVoices(a)}
 function stopVoices(a){if(a.voices){a.voices.forEach(v=>v.release());a.voices=null}}
@@ -1179,7 +1210,9 @@ stage.addEventListener('pointermove',e=>{const a=active.get(e.pointerId);if(!a)r
   const[mx,my]=P(e),dx=mx-a.sx,dy=my-a.sy;
   if(a.t==='link'){const[x,y]=loc(e),t=hitKey(x,y,a.k.id),id=t?t.id:null;a.rb.setAttribute('x2',x);a.rb.setAttribute('y2',y);
     if(id!==a.tg){if(a.tg)els.get(a.tg)?.classList.remove('ltg');a.tg=id;if(id){els.get(id)?.classList.add('ltg');vib(8)}}}
-  else if(a.t==='psw'){if(cvs.length>1&&Math.abs(dx)>16&&Math.abs(dx)>Math.abs(dy)*1.5&&![...active.values()].some(o=>o.t==='play'||o.t==='swipe'))slideStart(a,dx)}   // 演奏モード: 空白を横スワイプでページ移動
+  else if(a.t==='play'){if(mode==='play'&&!uni)slideFromKey(e,a,mx,my,dx,dy)}   // 鍵盤から指を滑らせた
+  else if(a.t==='psw'){const sw=!a.touched&&cvs.length>1&&Math.abs(dx)>16&&Math.abs(dx)>Math.abs(dy)*1.5&&![...active.values()].some(o=>o.t==='play'||o.t==='swipe');
+    if(sw)slideStart(a,dx);else if(mode==='play'&&!uni)slidePlay(e,a)}   // 演奏モード: 空白を横スワイプでページ移動
   else if(a.t==='swipe')slideMove(a,dx)
   else if(a.t==='lp'){if(Math.hypot(dx,dy)>10){clearTimeout(a.timer);
     if(Math.abs(dx)>Math.abs(dy)*1.2&&!sliding&&(cvi>0||cvi<cvs.length-1||keys.length>0))slideStart(a,dx);else active.delete(e.pointerId)}}
@@ -1197,7 +1230,7 @@ stage.addEventListener('pointermove',e=>{const a=active.get(e.pointerId);if(!a)r
     w=Math.max(MIN_SIZE,w);h=Math.max(MIN_SIZE,h);
     k.w=w;k.h=h;k.x=hx<0?o.x+o.w-w:hx===0?o.x+(o.w-w)/2:o.x;k.y=hy<0?o.y+o.h-h:hy===0?o.y+(o.h-h)/2:o.y;
     place(k);updateBox()}});
-const end=e=>{const a=active.get(e.pointerId);if(!a)return;active.delete(e.pointerId);
+const end=e=>{const a=active.get(e.pointerId);if(!a)return;active.delete(e.pointerId);if(a.sp){releaseKey(a.sp);a.sp=null}
   if(a.t==='play')releaseKey(a);
   
   else if(a.t==='link'){a.rb.remove();els.forEach(x=>x.classList.remove('ltg'));
@@ -1311,7 +1344,7 @@ function syncSheet(){
   $('#typeB').textContent=shk?'TILT':'KEY';$('#timbreB').textContent=TIMBRES[v.timbre].name;$('#shapeB').innerHTML=SHP[sk.shape];$('#colB').style.setProperty('--c',v.color);
   if(!colCon){$$('#sw button').forEach(b=>b.classList.toggle('on',b.dataset.c===v.color));$('#cc').value=v.color}
   OSET.forEach(d=>{const sc=$('#oth [data-oset="'+d.id+'"]');if(sc)sc.hidden=!uniHas(d,sk)});$('#onone').hidden=OSET.some(d=>uniHas(d,sk));$('#creset').hidden=!star;
-  $('#ts').value=v.tt;tlab(v.tt);mo.mv=0;$('#vfill').style.transform='scaleX(0)';$('#vmeter').classList.remove('hit');
+  $$('#pedseg button').forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===!!sk.sp));$('#ts').value=v.tt;tlab(v.tt);mo.mv=0;$('#vfill').style.transform='scaleX(0)';$('#vmeter').classList.remove('hit');
   $('#vres').textContent=motionHint();
   $$('h3[data-f]').forEach(h=>h.classList.toggle('ov',star&&h.dataset.f.split(',').some(f=>f in ov)));   // ●=この星座で上書き中の項目
   syncPiano()}
@@ -1370,10 +1403,11 @@ function openDD(btn,kind,items,cur,fn){
   let y=br.bottom-sr.top+3;if(y+h>H-4)y=br.top-sr.top-h-3;                          // 下に収まらなければ上に出す
   dd.style.left=clamp(br.left-sr.left,4,Math.max(4,W-dd.offsetWidth-4))+'px';dd.style.top=Math.max(4,y)+'px'}
 /* その他の設定: 現状は TILT のしきい値のみ(項目は今後ここに追加) */
-function openOther(){otherOn=true;closeDD();$('#oth').hidden=false;placeSheet();syncSheet();if(OSET.some(d=>uniHas(d,sk)))ensureMotion(true)}
+function openOther(){otherOn=true;closeDD();$('#oth').hidden=false;placeSheet();syncSheet();if(uniHas(OSET[0],sk))ensureMotion(true)}
 $('#otherBtn').onclick=openOther;
 $('#oback').onclick=()=>{otherOn=false;releaseTilt();$('#oth').hidden=true;sheet.classList.remove('big');placeSheet()};
 $('#secTilt').addEventListener('click',()=>ensureMotion(true));
+$('#pedseg').onclick=e=>{const b=e.target.closest('button');if(!b||!sk)return;releaseTilt(sk.id);setF('sp',b.dataset.v==='1');apply()};
 $('#ts').oninput=e=>{const v=+e.target.value;setF('tt',v);tlab(v);meterSet(mo.mv||0);save()};
 $('#creset').onclick=()=>{if(pg&&sk.ov[pg]){releaseTilt(sk.id);sk.ov[pg]={};save();syncSheet();scrollPiano();notify('RESET TO NORMAL')}};
 
@@ -1564,7 +1598,7 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
   const g=ev==='pointerup'||ev==='touchend'||ev==='click';wake(g);
   if(g){if(!lockPortrait.d){lockPortrait.d=1;lockPortrait()}
     if(!mo.on&&keys.some(k=>k.type==='shake'))ensureMotion(false)}},{passive:true,capture:true}));   // 毎タッチで復帰+初回許可
-function releaseAll(){emptyClear();releaseTilt();active.forEach(dropA);active.clear()}
+function releaseAll(){emptyClear();releaseTilt();active.forEach(dropA);active.clear();pedFlush()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll();else{wake(false);fitRot();updateInfo()}});
 addEventListener('pageshow',()=>{wake(false);fitRot();updateInfo()});
 addEventListener('focus',()=>{wake(false);updateInfo()});

@@ -1343,7 +1343,7 @@ function syncSheet(){
   {const pc=star?c.color:v.color;sheet.style.setProperty('--pc',pc);dd.style.setProperty('--pc',pc);$('#spt').style.color=lum(pc)<.2?'#fff':'#000'}   // 鍵盤(星座ページは星座)の色をUIに反映
   $('#pgd').hidden=pgs.length<2;$('#pgd').innerHTML=pgs.map((id,i)=>'<i data-i="'+i+'"'+(id===pg?' class="on"':'')+'></i>').join('');
   $('#rowSC').hidden=star;$('#otherBtn').hidden=star;                                                       // 形・色は通常ページのみ(星座ページは星座の色)
-  const cb=star?conBlock(c,1):mine.map(x=>conBlock(x,0)).join('');$('#moreBtn').hidden=!cb||star;$('#moreBtn').textContent=moreOn?'LESS ▴':'MORE ▾';$('#secCon').hidden=!cb||(!star&&!moreOn);   // MOREで折りたたむのはmother(通常ページ)のみ。child(星座ページ)は常に表示$('#cbox').innerHTML=cb;
+  const cb=star?conBlock(c,1):mine.map(x=>conBlock(x,0)).join('');$('#moreBtn').hidden=!cb||star;$('#moreBtn').textContent=moreOn?'LESS ▴':'MORE ▾';$('#secCon').hidden=!cb||(!star&&!moreOn);$('#cbox').innerHTML=cb;   // MOREで折りたたむのはmother(通常ページ)のみ。child(星座ページ)は常に表示
   $('#typeB').textContent=shk?'TILT':'KEY';$('#timbreB').textContent=TIMBRES[v.timbre].name;$('#shapeB').innerHTML=SHP[sk.shape];$('#colB').style.setProperty('--c',v.color);
   if(!colCon){$$('#sw button').forEach(b=>b.classList.toggle('on',b.dataset.c===v.color));$('#cc').value=v.color}
   OSET.forEach(d=>{const sc=$('#oth [data-oset="'+d.id+'"]');if(sc)sc.hidden=!uniHas(d,sk)});$('#onone').hidden=OSET.some(d=>uniHas(d,sk));$('#creset').hidden=!star;

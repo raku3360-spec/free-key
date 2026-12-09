@@ -436,6 +436,19 @@ body[data-mode=edit] #pdots{display:flex}
 #dock.smp #piano{display:none}
 #dock.smp:not(.off) #smp{display:flex}
 #smpf{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
+/* ---- v7: MIDI音色(WebSocket送信) ---- */
+#mid{position:fixed;inset:0;z-index:120;background:#000;display:flex;flex-direction:column;overflow:hidden;
+  padding:calc(var(--pt,env(safe-area-inset-top)) + var(--gap,12px)) var(--pr,env(safe-area-inset-right)) var(--pb,env(safe-area-inset-bottom)) var(--pl,env(safe-area-inset-left))}
+#mid .oh{flex:none;display:flex;align-items:center;justify-content:space-between;height:62px;padding:0 16px;border-bottom:1px solid var(--ln);font:400 11px var(--mono);letter-spacing:.3em}
+#mid .ob{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y;padding:8px 16px 48px}
+#mid section{padding:20px 0;border-bottom:1px solid var(--ln)}
+#mid input[type=text]{width:100%;height:44px;background:#000;border:1px solid rgba(255,255,255,.3);border-radius:4px;color:#fff;padding:0 14px;font:400 16px var(--mono);letter-spacing:.04em;text-transform:none;-webkit-user-select:text;user-select:text;outline:0}
+#mid input[type=text]:focus{border-color:#fff}
+#mid .seg{margin-top:12px}
+#mid .seg button.live{background:#fff;color:#000;border-color:#fff}
+#mid .vrow output{width:56px}
+#mst[data-s=open]{color:#fff}#mst[data-s=error]{color:#ffb347}
+input[type=range]:disabled{opacity:.3}
 </style>
 </head>
 <body data-mode="play">
@@ -456,6 +469,24 @@ body[data-mode=edit] #pdots{display:flex}
           <button class="sm" id="creset" hidden style="margin-top:16px">RESET TO NORMAL</button>
         </div>
       </div>
+<div id="mid" hidden>
+  <div class="oh"><button class="sm" id="mback">‹ BACK</button><span>MIDI SETTINGS</span><span style="width:70px"></span></div>
+  <div class="ob">
+    <section><h3>WEBSOCKET</h3>
+      <input type="text" id="murl" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ws://172.20.10.2:8765">
+      <div class="seg"><button id="mcon">CONNECT</button><button id="mtest">TEST NOTE</button></div>
+      <div class="vh" id="mst"></div></section>
+    <section><h3 data-f="ch">MIDI CHANNEL</h3>
+      <div class="vrow"><input type="range" id="mch" min="1" max="16" step="1"><output id="mcho"></output></div></section>
+    <section><h3 data-f="ccOn,ccN,ccP,ccR">CONTROL CHANGE</h3>
+      <div class="seg" id="mccs" style="margin-top:0"><button data-v="0">OFF</button><button data-v="1">ON</button></div>
+      <div class="vrow"><label>CC NO.</label><input type="range" id="mcn" min="0" max="127" step="1"><output id="mcno"></output></div>
+      <div class="vrow"><label>ON PRESS</label><input type="range" id="mcp" min="-1" max="127" step="1"><output id="mcpo"></output></div>
+      <div class="vrow"><label>ON RELEASE</label><input type="range" id="mcr" min="-1" max="127" step="1"><output id="mcro"></output></div>
+      <div class="vh">VALUE OFF = NOT SENT
+CC IS SENT BEFORE NOTE ON / AFTER NOTE OFF</div></section>
+  </div>
+</div>
 <div id="app">
   <div id="stage">
     <div id="cv"><svg id="web" xmlns="http://www.w3.org/2000/svg"></svg><div id="hint"></div></div>
@@ -479,6 +510,7 @@ body[data-mode=edit] #pdots{display:flex}
         </div>
         <div class="g2" id="rowSC"><div><h3>SHAPE</h3><button class="ddb" id="shapeB"></button></div><div><h3>COLOR</h3><button class="ddb" id="colB"><i></i></button></div></div>
         <button class="sbtn" id="otherBtn">OTHER SETTINGS ›</button>
+        <button class="sbtn" id="midBtn" hidden>MIDI SETTINGS ›</button>
         <button class="sbtn" id="moreBtn" hidden>MORE ▾</button>
         <div id="secCon" hidden><div id="cbox"></div></div>
       </div></div></div>
@@ -596,9 +628,10 @@ const TILT_START_GUARD=300;// 持続音を停止した直後(ms)は発音を無�
 
 /* ===== 音色レジストリ ===== */
 const TIMBRES={piano:{name:'Piano',desc:'SALAMANDER GRAND · SAMPLED',start:(m,v)=>pianoStart(m,v)},
-  sample:{name:'Sample',desc:'USER SAMPLE · WAV / MP3',start:()=>null}};
+  sample:{name:'Sample',desc:'USER SAMPLE · WAV / MP3',start:()=>null},
+  midi:{name:'MIDI',desc:'WEBSOCKET MIDI OUT',start:()=>null}};
 const SMP_LONG_MS=300;                                   // これ以上押し続けると「長押し」=ループ再生
-const hasS=f=>f.timbre==='sample'?!!f.snd:f.notes.length>0;   // 鳴らせる設定があるか(sample=音源あり / 他=音程あり)
+const hasS=f=>f.timbre==='sample'?!!f.snd:f.timbre==='midi'?(f.notes.length>0||(!!f.ccOn&&(+f.ccP>=0||+f.ccR>=0))):f.notes.length>0;   // 鳴らせる設定があるか(sample=音源あり / 他=音程あり)
 /* ===== サステインペダル =====
    サステインONのピアノ鍵盤が発音している間 = ペダルが踏まれた状態(ped.n>0)。
    踏まれている間に離されたピアノの音は止めずに保留(ped.hold)し、ペダルONの鍵盤が全て離れた時にまとめて止める。ピアノ以外の音色は対象外 */
@@ -611,7 +644,7 @@ function pianoVoices(k,v){const vs=k.notes.map(m=>TIMBRES.piano.start(m,v)),src=
     if(src)ped.n=Math.max(0,ped.n-1);                        // ペダルON鍵盤を離す → ペダルも離れる
     if(ped.n>0){ped.hold.push(rl);return}                    // まだ踏まれている → 音を保留
     const h=ped.hold;ped.hold=[];h.forEach(g=>g());rl()}}]}  // ペダルが離れた → 保留中の音と自分の音を止める
-const startVoices=(k,v)=>k.timbre==='sample'?[sampleStart(k,v)]:k.timbre==='piano'?pianoVoices(k,v):k.notes.map(m=>(TIMBRES[k.timbre]||TIMBRES.piano).start(m,v));
+const startVoices=(k,v)=>k.timbre==='sample'?[sampleStart(k,v)]:k.timbre==='midi'?midiVoices(k,v):k.timbre==='piano'?pianoVoices(k,v):k.notes.map(m=>(TIMBRES[k.timbre]||TIMBRES.piano).start(m,v));
 
 /* ===== OTHER SETTINGS レジストリ =====
    新しい項目を足す手順: ① この配列に {id,name,fields:[鍵盤に保存するプロパティ名],has:v=>この設定が有効な鍵盤か} を追加
@@ -960,7 +993,10 @@ function refreshLit(){
 /* ===== 描画 ===== */
 function mk(k){if(!['circle','rect','dot'].includes(k.shape))k.shape='circle';if(!Array.isArray(k.notes))k.notes=[];if(typeof k.label!=='string')k.label='';delete k.vm;delete k.vt;delete k.vl;delete k.vs;k.tt=clamp(+k.tt>0?Math.round(+k.tt):TILT_TRIG,40,TILT_MAX);
   if(!TIMBRES[k.timbre])k.timbre='piano';if(!k.name)k.name=newPlanet();if(!k.ov||typeof k.ov!=='object')k.ov={};   // 鍵盤名は自動(惑星名)
-  k.type=k.type==='shake'?'shake':'key';k.mute=!!k.mute;k.sp=!!k.sp;      // 未指定は通常鍵盤(後方互換)
+  k.type=k.type==='shake'?'shake':'key';k.mute=!!k.mute;k.sp=!!k.sp;
+  k.ch=clamp(Math.round(+k.ch)||1,1,16);k.ccOn=!!k.ccOn;k.ccN=clamp(Number.isFinite(+k.ccN)?Math.round(+k.ccN):1,0,127);
+  k.ccP=clamp(Number.isFinite(+k.ccP)?Math.round(+k.ccP):127,-1,127);k.ccR=clamp(Number.isFinite(+k.ccR)?Math.round(+k.ccR):0,-1,127);   // MIDI: ch / CC有効 / CC番号 / 押下値 / 離し値(-1=送らない)
+       // 未指定は通常鍵盤(後方互換)
   const e=document.createElement('div');e.dataset.id=k.id;e._n=0;
   e.innerHTML='<div class="g"></div><i class="n"></i><div class="lbl"></div>';
   cvEl.appendChild(e);els.set(k.id,e);place(k)}
@@ -1005,7 +1041,7 @@ pop.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
 /* ===== モード切替(長押し) ===== */
 let lastEmpty={t:0,x:0,y:0};
 function setMode(m){if(uni)uniAbort();mode=m;document.body.dataset.mode=m;releaseTilt();blurAll();mq.hidden=true;emptyClear();
-  closeSheet();active.forEach(dropA);active.clear();conReset();drawWeb();lastEmpty.t=0;
+  closeSheet();active.forEach(dropA);active.clear();midPanic();conReset();drawWeb();lastEmpty.t=0;
   hidePop();preClose();slideReset();select(null);updateInfo();hint();renderPager()}
 
 /* ===== 演奏 ===== */
@@ -1349,11 +1385,12 @@ function syncSheet(){
   OSET.forEach(d=>{const sc=$('#oth [data-oset="'+d.id+'"]');if(sc)sc.hidden=!uniHas(d,sk)});$('#onone').hidden=OSET.some(d=>uniHas(d,sk));$('#creset').hidden=!star;
   $$('#pedseg button').forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===!!sk.sp));$('#ts').value=v.tt;tlab(v.tt);mo.mv=0;$('#vfill').style.transform='scaleX(0)';$('#vmeter').classList.remove('hit');
   $('#vres').textContent=motionHint();
+  $('#midBtn').hidden=v.timbre!=='midi';syncMid();
   $$('h3[data-f]').forEach(h=>h.classList.toggle('ov',star&&h.dataset.f.split(',').some(f=>f in ov)));   // ●=この星座で上書き中の項目
   syncPiano()}
 const apply=()=>{place(sk);updateBox();save();syncSheet()};
-function openSheet(k){if(sk)lastPg=pg;releaseTilt();sk=k;pg=startPg(k);moreOn=false;otherOn=false;$('#oth').hidden=true;sheet.classList.remove('big');closeDD();sheet.hidden=false;syncSheet();placeSheet()}
-function closeSheet(){closeDD();if(!sk&&sheet.hidden)return;if(sk)lastPg=pg;sheet.classList.remove('big');releaseTilt();blurAll();sheet.hidden=true;$('#oth').hidden=true;sk=null;pg=null;otherOn=false;syncPiano()}
+function openSheet(k){if(sk)lastPg=pg;releaseTilt();sk=k;pg=startPg(k);moreOn=false;otherOn=false;$('#oth').hidden=true;$('#mid').hidden=true;sheet.classList.remove('big');closeDD();sheet.hidden=false;syncSheet();placeSheet()}
+function closeSheet(){closeDD();if(!sk&&sheet.hidden)return;if(sk)lastPg=pg;sheet.classList.remove('big');releaseTilt();blurAll();sheet.hidden=true;$('#oth').hidden=true;$('#mid').hidden=true;sk=null;pg=null;otherOn=false;syncPiano()}
 /* ページ切替: 下のドット(タップ) / 横スワイプ。通常 → 星座A → 星座B → … */
 function goTo(i){if(sws)return;const p=pages();if(i<0||i>=p.length||p[i]===pg)return;releaseTilt();pg=p[i];closeDD();syncSheet();placeSheet();
   $('#spb').animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'})}
@@ -1436,7 +1473,7 @@ $('#pk').onclick=e=>{const d=e.target.closest('[data-m]');if(!d||!sk)return;cons
   setF('notes',n);apply()};
 /* 試聴: 表示中ページの音色で、選択中の音程(和音含む)を鳴らす。未設定なら何もしない */
 function audition(notes,vel,ms){if(!notes.length)return;initAudio();const T=TIMBRES[V().timbre]||TIMBRES.piano;
-  const vs=notes.map(m=>T.start(m,vel));setTimeout(()=>vs.forEach(v=>v.release()),ms)}
+  const vs=V().timbre==='midi'?midiVoices({...V(),notes,ccOn:false},vel):notes.map(m=>T.start(m,vel));setTimeout(()=>vs.forEach(v=>v&&v.release()),ms)}
 /* 星座ブロック: 色変更 / 解散(mother) / 星座から外す(child)。削除系は2段階タップで確定 */
 let dT;
 $('#moreBtn').onclick=()=>{moreOn=!moreOn;closeDD();syncSheet();placeSheet()};
@@ -1596,14 +1633,71 @@ $('#smpf').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target
     const vs=sampleStart(V(),.8);setTimeout(()=>vs.release(),100)}      // 設定直後に試聴
   catch{notify('CANNOT LOAD AUDIO FILE',2200)}};
 
+/* ===== MIDI出力(WebSocket) =====
+   iOSにはWeb MIDIが無いので、JSONをWebSocketでWindowsの中継スクリプトへ送る。送信メッセージ(1行1メッセージ・テキストフレーム):
+     {"type":"hello","app":"freekeys","ver":1}            接続直後に1回
+     {"type":"noteOn","ch":1,"note":60,"vel":100}          ch=1..16 / note=0..127 / vel=1..127
+     {"type":"noteOff","ch":1,"note":60}
+     {"type":"cc","ch":1,"cc":1,"val":64}                  cc=0..127 / val=0..127
+     {"type":"allNotesOff","ch":1}                         安全停止(CC123相当)。全リリース・画面非表示・切断時に使用チャンネルへ送る */
+const mid={url:'ws://172.20.10.2:8765',want:false,ws:null,state:'off',retry:0,tm:null,msg:'',err:0};
+try{const o=JSON.parse(localStorage.getItem('freekeys.midi'));if(o){if(typeof o.url==='string'&&o.url)mid.url=o.url;mid.want=!!o.want}}catch{}
+const saveM=()=>{try{localStorage.setItem('freekeys.midi',JSON.stringify({url:mid.url,want:mid.want}))}catch{}};
+const midHeld=new Map(),midUsed=new Set();                      // midHeld: ch*128+note → 発音数 / midUsed: 使ったチャンネル
+function midSend(o){const w=mid.ws;if(w&&w.readyState===1){try{w.send(JSON.stringify(o))}catch{}}}   // 未接続・エラー時は黙って捨てる(アプリは止めない)
+function midNoteOn(ch,n,vel){const k=ch*128+n;midHeld.set(k,(midHeld.get(k)||0)+1);midUsed.add(ch);midSend({type:'noteOn',ch,note:n,vel})}
+function midNoteOff(ch,n){const k=ch*128+n,c=(midHeld.get(k)||0)-1;if(c>0){midHeld.set(k,c);return}midHeld.delete(k);midSend({type:'noteOff',ch,note:n})}   // 同じ音を複数パッドで押していても最後に離した時だけOff
+function midPanic(){[...midHeld.keys()].forEach(k=>midSend({type:'noteOff',ch:k>>7,note:k&127}));midHeld.clear();
+  midUsed.forEach(ch=>midSend({type:'allNotesOff',ch}));midUsed.clear()}
+function midiVoices(k,v){const ch=clamp(Math.round(+k.ch)||1,1,16),vel=clamp(Math.round(v*127),1,127),ns=[...new Set((k.notes||[]).map(m=>m&127))];
+  const cc=!!k.ccOn,cn=clamp(Math.round(+k.ccN)||0,0,127),cp=Number.isFinite(+k.ccP)?Math.round(+k.ccP):127,cr=Number.isFinite(+k.ccR)?Math.round(+k.ccR):0;
+  midUsed.add(ch);
+  if(cc&&cp>=0)midSend({type:'cc',ch,cc:cn,val:clamp(cp,0,127)});
+  ns.forEach(n=>midNoteOn(ch,n,vel));
+  let done=0;return[{release(){if(done)return;done=1;ns.forEach(n=>midNoteOff(ch,n));if(cc&&cr>=0)midSend({type:'cc',ch,cc:cn,val:clamp(cr,0,127)})}}]}
+const MST={off:'NOT CONNECTED',connecting:'CONNECTING…',open:'CONNECTED',error:'ERROR · RETRYING'};
+function midUI(){const s=$('#mst');s.dataset.s=mid.state;let t=MST[mid.state];if(mid.msg)t+='\n'+mid.msg;
+  if(location.protocol==='https:'&&/^ws:\/\//i.test(mid.url))t+='\nHTTPS PAGE MAY BLOCK ws:// · USE wss:// OR AN HTTP PAGE';
+  s.textContent=t;const b=$('#mcon');b.textContent=mid.want?'DISCONNECT':'CONNECT';b.classList.toggle('live',mid.state==='open')}
+function midSet(s){const p=mid.state;mid.state=s;
+  if(s==='open')notify('MIDI CONNECTED',1200);else if(p==='open')notify('MIDI DISCONNECTED',1500);midUI()}
+function midDrop(){const w=mid.ws;mid.ws=null;if(w){w.onopen=w.onerror=w.onclose=null;try{w.close()}catch{}}}
+function midSched(){clearTimeout(mid.tm);if(!mid.want)return;
+  mid.tm=setTimeout(()=>{if(mid.want&&!mid.ws&&!document.hidden)midConnect()},Math.min(5000,1000+mid.retry++*1000))}   // 1秒→最大5秒で自動再接続
+function midConnect(){clearTimeout(mid.tm);midDrop();const u=(mid.url||'').trim();
+  if(!/^wss?:\/\/.+/i.test(u)){mid.want=false;mid.msg='INVALID URL (ws://HOST:PORT)';saveM();midSet('error');return}
+  mid.want=true;mid.msg='';mid.err=0;saveM();midSet('connecting');
+  let ws;try{ws=new WebSocket(u)}catch{mid.msg='CANNOT OPEN SOCKET';midSet('error');midSched();return}
+  mid.ws=ws;
+  ws.onopen=()=>{if(mid.ws!==ws)return;mid.retry=0;mid.msg='';midSet('open');midSend({type:'hello',app:'freekeys',ver:1})};
+  ws.onerror=()=>{if(mid.ws===ws)mid.err=1};
+  ws.onclose=()=>{if(mid.ws!==ws)return;mid.ws=null;const was=mid.state==='open';midSet(mid.want?(mid.err&&!was?'error':'connecting'):'off');mid.err=0;midSched()}}
+function midDisconnect(){mid.want=false;clearTimeout(mid.tm);midPanic();midDrop();mid.msg='';mid.err=0;saveM();midSet('off')}
+function midResume(){if(mid.want&&(!mid.ws||mid.ws.readyState>1)){mid.retry=0;midConnect()}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)midResume()});addEventListener('online',midResume);
+$('#murl').value=mid.url;
+$('#murl').onchange=e=>{mid.url=e.target.value.trim()||mid.url;e.target.value=mid.url;saveM();if(mid.want)midConnect()};
+$('#murl').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur()}});
+$('#mcon').onclick=()=>{if(mid.want||mid.ws)midDisconnect();else{mid.url=$('#murl').value.trim()||mid.url;midConnect()}};
+$('#mtest').onclick=()=>{if(!sk)return;const ch=clamp(Math.round(+V().ch)||1,1,16);midNoteOn(ch,60,100);setTimeout(()=>midNoteOff(ch,60),300)};
+$('#midBtn').onclick=()=>{if(!sk)return;closeDD();$('#mid').hidden=false;syncMid();midUI()};
+$('#mback').onclick=()=>{blurAll();$('#mid').hidden=true};
+$('#mccs').onclick=e=>{const b=e.target.closest('button');if(!b||!sk)return;setF('ccOn',b.dataset.v==='1');apply()};
+[['#mch','ch'],['#mcn','ccN'],['#mcp','ccP'],['#mcr','ccR']].forEach(([s,f])=>$(s).oninput=e=>{if(!sk)return;setF(f,+e.target.value);apply()});
+function syncMid(){if(!sk)return;const v=V(),f=n=>n<0?'OFF':n;
+  $('#mch').value=v.ch;$('#mcho').textContent='CH '+v.ch;
+  $$('#mccs button').forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===!!v.ccOn));
+  [['#mcn','#mcno',v.ccN],['#mcp','#mcpo',v.ccP],['#mcr','#mcro',v.ccR]].forEach(([r,o,n])=>{$(r).value=n;$(o).textContent=f(n);$(r).disabled=!v.ccOn});
+  midUI()}
 /* ===== 起動 ===== */
+if(mid.want)midConnect();
 ensureCtx();keys.forEach(mk);prune();drawWeb();save();hist=[ser()];hpos=0;syncUR();setMode('play');loadRecorded();sndPreload();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch{}
 ['pointerdown','touchstart','pointerup','touchend','click'].forEach(ev=>addEventListener(ev,()=>{
   const g=ev==='pointerup'||ev==='touchend'||ev==='click';wake(g);
   if(g){if(!lockPortrait.d){lockPortrait.d=1;lockPortrait()}
     if(!mo.on&&keys.some(k=>k.type==='shake'))ensureMotion(false)}},{passive:true,capture:true}));   // 毎タッチで復帰+初回許可
-function releaseAll(){emptyClear();releaseTilt();active.forEach(dropA);active.clear();pedFlush()}
+function releaseAll(){emptyClear();releaseTilt();active.forEach(dropA);active.clear();pedFlush();midPanic()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll();else{wake(false);fitRot();updateInfo()}});
 addEventListener('pageshow',()=>{wake(false);fitRot();updateInfo()});
 addEventListener('focus',()=>{wake(false);updateInfo()});

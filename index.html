@@ -54,6 +54,8 @@ body[data-mode=edit] .edge{stroke-dasharray:2 5}
 .key{position:absolute;z-index:1;touch-action:none;background:#000;border:1px solid color-mix(in srgb,var(--c) 75%,transparent)}
 .key::before{content:"";position:absolute;inset:7px;border-radius:inherit;border:1px solid color-mix(in srgb,var(--c) 22%,transparent)}
 .key.unset{border-style:dashed}
+/* 重なっている上側の鍵盤は少し透けて、下側が見える */
+.key.ovl{background:rgba(0,0,0,.42)}
 .key.circle{border-radius:50%}.key.rect{border-radius:6px}
 /* DOT: 当たり判定はパッド枠のまま、見た目はただの小さな点(リサイズ枠なし) */
 .key.dot{border-radius:50%;border-color:transparent;background:transparent}
@@ -949,15 +951,25 @@ function hitKey(x,y,ex){for(let i=keys.length-1;i>=0;i--){const k=keys[i];if(k.i
 /* ===== スライド演奏: 指を滑らせて鍵盤に触れたらタップと同じ動作(KEY=発音 / TILT=ミュート切替)。鍵盤から出ると離した扱い ===== */
 const inKey=(k,x,y)=>{if(x<k.x||x>k.x+k.w||y<k.y||y>k.y+k.h)return false;
   if(k.shape==='rect')return true;const rx=k.w/2,ry=k.h/2,dx=(x-k.x-rx)/rx,dy=(y-k.y-ry)/ry;return dx*dx+dy*dy<=1};
-function slidePlay(e,a){const[x,y]=loc(e),h=hitKey(x,y),hid=h?h.id:null;if(hid===a.sid)return;
-  if(a.sp){releaseKey(a.sp);a.sp=null}
-  a.sid=hid;if(!h)return;
+/* 指の位置で重なっている全ての鍵盤を取得(上の鍵盤から順) */
+function hitAll(x,y){const r=[];for(let i=keys.length-1;i>=0;i--){if(inKey(keys[i],x,y))r.push(keys[i])}return r}
+/* 触れた位置に重なっている全ての鍵盤を同時に鳴らす(TILT鍵盤はミュート切替)。先頭の発音に残りをぶら下げて管理 */
+function pressAll(hs,e){const subs=[];
+  hs.forEach(k=>{if(E(k).type==='shake'){toggleMute(k);return}
+    const el=els.get(k.id);if(!el)return;initAudio();const a=startKey(el);if(a)subs.push(a)});
+  if(!subs.length)return;
+  const a=subs[0];a.more=subs.slice(1);a.ke.setPointerCapture(e.pointerId);const[px,py]=P(e);a.sx=px;a.sy=py;active.set(e.pointerId,a)}
+function spRel(a){if(a.sp){a.sp.forEach(releaseKey);a.sp=null}}
+function slidePlay(e,a){const[x,y]=loc(e),hs=hitAll(x,y),sig=hs.length?hs.map(k=>k.id).join(','):null;if(sig===a.sid)return;
+  spRel(a);a.sid=sig;if(!hs.length)return;
   a.touched=1;emptySet(e.pointerId,false);                        // 滑らせている指自身は空白タッチ(WEAK)扱いにしない
-  const ke=els.get(h.id);if(!ke)return;
-  if(E(h).type==='shake'){toggleMute(h);return}
-  initAudio();a.sp=startKey(ke)}
+  const sp=[];
+  hs.forEach(h=>{const ke=els.get(h.id);if(!ke)return;
+    if(E(h).type==='shake'){toggleMute(h);return}
+    initAudio();const s=startKey(ke);if(s)sp.push(s)});
+  a.sp=sp.length?sp:null}
 function slideFromKey(e,a,mx,my,dx,dy){if(Math.hypot(dx,dy)<14)return;      // 少しの指のぶれでは離さない
-  const[x,y]=loc(e),own=get(a.ke.dataset.id);if(own&&inKey(own,x,y))return;
+  const[x,y]=loc(e);if([a,...(a.more||[])].some(o=>{const own=get(o.ke.dataset.id);return own&&inKey(own,x,y)}))return;
   releaseKey(a);const b={t:'psw',sx:mx,sy:my,sid:null,sp:null,touched:1};active.set(e.pointerId,b);slidePlay(e,b)}
 function updateInfo(){const[st,tx]=pianoStatus(),lv=$('#lov');   // 状態・通知は画面上部の細いピルに表示(横向きでも読める向き)
   const paused=ever&&ac&&ac.state!=='running'&&!document.hidden;
@@ -967,8 +979,18 @@ function updateInfo(){const[st,tx]=pianoStatus(),lv=$('#lov');   // 状態・通
 let nt;function notify(t,ms=1200){flash=t;updateInfo();clearTimeout(nt);nt=setTimeout(()=>{flash='';updateInfo()},ms)}
 
 /* ===== 星座ライン: 各星座の mother → child だけを結ぶ(▶は向き。編集モードのみ表示) ===== */
+/* 重なり判定: 上側(配列の後ろ)の鍵盤が、下側の鍵盤と図形として重なっていれば ovSet に入れ、半透明にする(DOTは見た目が点なので対象外) */
+const ovSet=new Set();
+function updateOverlap(){ovSet.clear();
+  for(let i=1;i<keys.length;i++){const a=keys[i];if(a.shape==='dot')continue;
+    for(let j=0;j<i&&!ovSet.has(a.id);j++){const b=keys[j];
+      const l=Math.max(a.x,b.x),r=Math.min(a.x+a.w,b.x+b.w),t=Math.max(a.y,b.y),btm=Math.min(a.y+a.h,b.y+b.h);
+      if(r<=l||btm<=t)continue;
+      for(let u=0;u<=6&&!ovSet.has(a.id);u++)for(let v=0;v<=6;v++){const x=l+(r-l)*u/6,y=t+(btm-t)*v/6;
+        if(inKey(a,x,y)&&inKey(b,x,y)){ovSet.add(a.id);break}}}}
+  els.forEach((e,id)=>e.classList.toggle('ovl',ovSet.has(id)))}
 function drawWeb(){
-  const seen=new Set();
+  updateOverlap();const seen=new Set();
   cons.forEach(c=>{const m=get(c.mother);if(!m)return;
     c.children.forEach(id=>{const t=get(id);if(!t)return;
       const key=c.id+'|'+id;seen.add(key);let o=lines.get(key);
@@ -1001,7 +1023,7 @@ function mk(k){if(!['circle','rect','dot'].includes(k.shape))k.shape='circle';if
   e.innerHTML='<div class="g"></div><i class="n"></i><div class="lbl"></div>';
   cvEl.appendChild(e);els.set(k.id,e);place(k)}
 function place(k,nw){const e=els.get(k.id);if(!e)return;const f=E(k),ml=consOfMother(k.id);   // 見た目は「有効な設定」(発動中の星座を反映)
-  e.className='key '+k.shape+(f.type==='shake'?' shake':'')+(f.type==='shake'&&k.mute?' muted':'')+(e._n>0?' on':'')+(hasS(f)?'':' unset')+(ml.length?' mom'+(ml.some(c=>cOn(c.id))?' cn':''):'')+(multi.includes(k.id)?' msel':'')+(sel===k.id?' sel':'')+(uni&&cvi===uni.sp&&k.id===uni.src?' usrc':'')+(uni&&!(cvi===uni.sp&&k.id===uni.src)&&!uniHas(uni.def,k)?' uno':'');
+  e.className='key '+k.shape+(f.type==='shake'?' shake':'')+(f.type==='shake'&&k.mute?' muted':'')+(e._n>0?' on':'')+(hasS(f)?'':' unset')+(ml.length?' mom'+(ml.some(c=>cOn(c.id))?' cn':''):'')+(ovSet.has(k.id)?' ovl':'')+(multi.includes(k.id)?' msel':'')+(sel===k.id?' sel':'')+(uni&&cvi===uni.sp&&k.id===uni.src?' usrc':'')+(uni&&!(cvi===uni.sp&&k.id===uni.src)&&!uniHas(uni.def,k)?' uno':'');
   Object.assign(e.style,{left:k.x+'px',top:k.y+'px',width:k.w+'px',height:k.h+'px'});
   e.style.setProperty('--c',f.color);{const ac=ml.find(c=>cOn(c.id));e.style.setProperty('--mc',ac?ac.color:'')}   // motherのリング色=発動中の星座の色
   e.querySelector('.lbl').textContent=k.name;/* .ringが末尾に追加されるためlastChildは使わない */if(!nw)drawWeb()}
@@ -1056,11 +1078,11 @@ function startKey(ke){const k0=get(ke.dataset.id);if(!k0)return null;   // 発�
   const v=curVel(),T=TIMBRES[k.timbre]||TIMBRES.piano;   // 空白に触れている間 → WEAK / それ以外 → STRONG
   a.voices=startVoices(k,v);
   flash='VEL '+(v<LEVELS[1]?'WEAK':'STRONG');updateInfo();clearTimeout(press._t);press._t=setTimeout(()=>{flash='';updateInfo()},900);return a}
-function dropA(a){if(a.timer)clearTimeout(a.timer);if(a.sp){releaseKey(a.sp);a.sp=null}                 // 進行中の操作を安全に終了
+function dropA(a){if(a.timer)clearTimeout(a.timer);spRel(a);                 // 進行中の操作を安全に終了
   if(a.t==='play')releaseKey(a);
   else if(a.t==='link'){a.rb.remove();els.forEach(x=>x.classList.remove('ltg'))}else stopVoices(a)}
 function stopVoices(a){if(a.voices){a.voices.forEach(v=>v.release());a.voices=null}}
-function releaseKey(a){a.dead=1;if(--a.ke._n<=0){a.ke._n=0;a.ke.classList.remove('on')}(a.voices||[]).forEach(v=>v.release());refreshLit()}
+function releaseKey(a){a.dead=1;(a.more||[]).forEach(releaseKey);a.more=null;if(--a.ke._n<=0){a.ke._n=0;a.ke.classList.remove('on')}(a.voices||[]).forEach(v=>v.release());refreshLit()}
 
 /* ===== TILT鍵盤(左右ロールの角速度) =====
    端末を縦に持ち、左右に傾ける回転(DeviceMotion rotationRate.gamma / 横画面時はbeta)だけを見る。
@@ -1213,9 +1235,8 @@ stage.addEventListener('pointerdown',e=>{
   blurAll();const ke=e.target.closest('.key');
   if(!e.target.closest('#dd,.ddb'))closeDD();
   if(mode==='edit'&&e.target.closest('#sheet,#dd'))return;   // 設定ポップアップ内の操作はステージ側で処理しない
-  if(mode==='play'){if(ke){const k=get(ke.dataset.id);
-      if(k&&E(k).type==='shake'){toggleMute(k);return}          // シェイク鍵盤: タップ=ミュートON/OFF(発音しない)
-      initAudio();press(ke,e)}else{emptySet(e.pointerId,true);try{stage.setPointerCapture(e.pointerId)}catch{}const[sx,sy]=P(e);active.set(e.pointerId,{t:'psw',sx,sy})}return}
+  if(mode==='play'){const[hx,hy]=loc(e);let hs=hitAll(hx,hy);if(!hs.length&&ke){const k0=get(ke.dataset.id);if(k0)hs=[k0]}   // 重なっている全ての鍵盤を対象にする
+    if(hs.length){pressAll(hs,e)}else{emptySet(e.pointerId,true);try{stage.setPointerCapture(e.pointerId)}catch{}const[sx,sy]=P(e);active.set(e.pointerId,{t:'psw',sx,sy})}return}
   const h=e.target.closest('.h');
   if(h){const k=get(sel);if(!k)return;h.setPointerCapture(e.pointerId);hidePop();closeSheet();
     const[px,py]=P(e);active.set(e.pointerId,{t:'resize',sx:px,sy:py,hx:+h.dataset.dx,hy:+h.dataset.dy,o:{...k}});return}
@@ -1266,7 +1287,7 @@ stage.addEventListener('pointermove',e=>{const a=active.get(e.pointerId);if(!a)r
     w=Math.max(MIN_SIZE,w);h=Math.max(MIN_SIZE,h);
     k.w=w;k.h=h;k.x=hx<0?o.x+o.w-w:hx===0?o.x+(o.w-w)/2:o.x;k.y=hy<0?o.y+o.h-h:hy===0?o.y+(o.h-h)/2:o.y;
     place(k);updateBox()}});
-const end=e=>{const a=active.get(e.pointerId);if(!a)return;active.delete(e.pointerId);if(a.sp){releaseKey(a.sp);a.sp=null}
+const end=e=>{const a=active.get(e.pointerId);if(!a)return;active.delete(e.pointerId);spRel(a);
   if(a.t==='play')releaseKey(a);
   
   else if(a.t==='link'){a.rb.remove();els.forEach(x=>x.classList.remove('ltg'));

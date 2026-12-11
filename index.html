@@ -432,12 +432,6 @@ body[data-mode=edit] #pdots{display:flex}
 .key.usrc{outline:1px solid var(--ac);outline-offset:4px}
 .conc i{display:block;width:16px;height:16px;border-radius:50%;background:var(--c,#fff)}
 .cbr .ddb{margin-top:2px}
-/* ---- v6: SAMPLE音色 — 下部ピアノを音源選択ボタンに置換 ---- */
-#smp{display:none;flex:1;min-width:0;margin:6px 8px;border:1px solid rgba(255,255,255,.4);border-radius:4px;align-items:center;justify-content:center;padding:0 14px;font:400 10px var(--mono);letter-spacing:.14em;text-transform:none}
-#smp span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#dock.smp #piano{display:none}
-#dock.smp:not(.off) #smp{display:flex}
-#smpf{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
 /* ---- v7: MIDI音色(WebSocket送信) ---- */
 #mid{position:fixed;inset:0;z-index:120;background:#000;display:flex;flex-direction:column;overflow:hidden;
   padding:calc(var(--pt,env(safe-area-inset-top)) + var(--gap,12px)) var(--pr,env(safe-area-inset-right)) var(--pb,env(safe-area-inset-bottom)) var(--pl,env(safe-area-inset-left))}
@@ -451,6 +445,33 @@ body[data-mode=edit] #pdots{display:flex}
 #mid .vrow output{width:56px}
 #mst[data-s=open]{color:#fff}#mst[data-s=error]{color:#ffb347}
 input[type=range]:disabled{opacity:.3}
+/* ---- v8: 下部ドック(ピアノ+CCボタン / CCパネル) / チャンネル選択グリッド ---- */
+#dock{flex-direction:row;align-items:stretch}
+#piano{flex:1 1 0;min-width:0}
+#ccb{order:9;flex:none;width:48px;margin-left:6px;border:1px solid rgba(255,255,255,.4);border-radius:4px;font:400 10px var(--mono);letter-spacing:.16em}
+#ccb.on{background:#fff;color:#000;border-color:#fff}
+#dock.off #ccb,#dock.off #ccp{display:none}
+#ccp{display:none;flex:1;min-width:0;gap:8px;align-items:stretch}
+#dock.cc:not(.off) #piano{display:none}
+#dock.cc:not(.off) #ccp{display:flex}
+#ccp .cg{display:flex;gap:3px;min-width:0}
+#ccp .cg[data-g=cc]{flex:4}#ccp .cg[data-g=mv]{flex:3}
+.cc{position:relative;flex:1;min-width:0;border:1px solid rgba(255,255,255,.3);border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;touch-action:none}
+.cc b{font:400 7px var(--mono);letter-spacing:.06em;color:var(--dim)}
+.cc output{font:400 12px var(--mono);letter-spacing:0}
+.cc.tg.on{background:#fff;color:#000;border-color:#fff}.cc.tg.on b{color:#000}
+.cc.dis{opacity:.3;pointer-events:none}
+.cc.ov b::after{content:"●";color:var(--ac);margin-left:2px}
+#cpk{position:absolute;inset:0;z-index:60}
+#cpw{position:absolute;width:76px;height:180px;background:#000;border:1px solid rgba(255,255,255,.55);border-radius:6px;box-shadow:0 0 24px 6px #000;overflow:hidden}
+#cpl{height:100%;overflow-y:auto;overflow-x:hidden;scroll-snap-type:y mandatory;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#cpl::-webkit-scrollbar{display:none}
+#cpl .sp{height:72px;scroll-snap-align:none}
+.ci{display:flex;align-items:center;justify-content:center;height:36px;scroll-snap-align:center;font:400 15px var(--mono);color:rgba(255,255,255,.35)}
+.ci.cur{color:#fff;font-size:18px}
+#cpm{position:absolute;left:6px;right:6px;top:72px;height:36px;border-top:1px solid rgba(255,255,255,.5);border-bottom:1px solid rgba(255,255,255,.5);pointer-events:none}
+#ddl.grid{display:grid;grid-template-columns:repeat(4,38px);gap:2px}
+#ddl.grid button{justify-content:center;padding:0}
 </style>
 </head>
 <body data-mode="play">
@@ -465,35 +486,21 @@ input[type=range]:disabled{opacity:.3}
           </section>
           <section id="secPed" data-oset="sp" hidden><h3>SUSTAIN PEDAL</h3>
             <div class="seg" id="pedseg"><button data-v="0">OFF</button><button data-v="1">ON</button></div>
-            <div class="vh">PIANO ONLY · PEDAL IS DOWN WHILE THIS PAD SOUNDS</div>
+            <div class="vh">INTERNAL PIANO ONLY (MIDI NOT CONNECTED) · PEDAL IS DOWN WHILE THIS PAD SOUNDS</div>
           </section>
           <div class="vh" id="onone">NO OTHER SETTINGS FOR THIS PAD TYPE YET</div>
           <button class="sm" id="creset" hidden style="margin-top:16px">RESET TO NORMAL</button>
         </div>
       </div>
 <div id="mid" hidden>
-  <div class="oh"><button class="sm" id="mback">‹ BACK</button><span>MIDI SETTINGS</span><span style="width:70px"></span></div>
+  <div class="oh"><button class="sm" id="mback">‹ BACK</button><span>SETTINGS</span><span style="width:70px"></span></div>
   <div class="ob">
-    <section><h3>WEBSOCKET</h3>
+    <section><h3>MIDI WEBSOCKET</h3>
       <input type="text" id="murl" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ws://172.20.10.2:8765">
       <div class="seg"><button id="mcon">CONNECT</button><button id="mtest">TEST NOTE</button></div>
-      <div class="vh" id="mst"></div></section>
-    <section><h3 data-f="ch">MIDI CHANNEL</h3>
-      <div class="vrow"><input type="range" id="mch" min="1" max="16" step="1"><output id="mcho"></output></div></section>
-    <section><h3 data-f="ccOn,ccN,ccP,ccR">CONTROL CHANGE</h3>
-      <div class="seg" id="mccs" style="margin-top:0"><button data-v="0">OFF</button><button data-v="1">ON</button></div>
-      <div class="vrow"><label>CC NO.</label><input type="range" id="mcn" min="0" max="127" step="1"><output id="mcno"></output></div>
-      <div class="vrow"><label>ON PRESS</label><input type="range" id="mcp" min="-1" max="127" step="1"><output id="mcpo"></output></div>
-      <div class="vrow"><label>ON RELEASE</label><input type="range" id="mcr" min="-1" max="127" step="1"><output id="mcro"></output></div>
-      <div class="vh">VALUE OFF = NOT SENT
-CC IS SENT BEFORE NOTE ON / AFTER NOTE OFF</div></section>
-    <section><h3 data-f="mvOn,mvX,mvY">MOVE</h3>
-      <div class="seg" id="mmvs" style="margin-top:0"><button data-v="0">OFF</button><button data-v="1">ON</button></div>
-      <div class="vrow"><label>X CC NO.</label><input type="range" id="mvx" min="-1" max="127" step="1"><output id="mvxo"></output></div>
-      <div class="vrow"><label>Y CC NO.</label><input type="range" id="mvy" min="-1" max="127" step="1"><output id="mvyo"></output></div>
-      <div class="vh">PLAY MODE: DRAG THE PAD TO MOVE IT
-X: LEFT 0 → RIGHT 127 / Y: BOTTOM 0 → TOP 127
-CC NO. OFF = NOT SENT</div></section>
+      <div class="vh" id="mst"></div>
+      <div class="vh">CONNECTED: PADS SEND MIDI
+NOT CONNECTED: INTERNAL PIANO PLAYS</div></section>
   </div>
 </div>
 <div id="app">
@@ -515,11 +522,10 @@ CC NO. OFF = NOT SENT</div></section>
       <div id="spb">
         <div class="g2">
           <div><h3 data-f="type">TYPE</h3><button class="ddb" id="typeB"></button></div>
-          <div><h3 data-f="timbre,snd">SOUND</h3><button class="ddb" id="timbreB"></button></div>
+          <div><h3 data-f="ch">MIDI CH</h3><button class="ddb" id="chB"></button></div>
         </div>
         <div class="g2" id="rowSC"><div><h3>SHAPE</h3><button class="ddb" id="shapeB"></button></div><div><h3>COLOR</h3><button class="ddb" id="colB"><i></i></button></div></div>
         <button class="sbtn" id="otherBtn">OTHER SETTINGS ›</button>
-        <button class="sbtn" id="midBtn" hidden>MIDI SETTINGS ›</button>
         <button class="sbtn" id="moreBtn" hidden>MORE ▾</button>
         <div id="secCon" hidden><div id="cbox"></div></div>
       </div></div></div>
@@ -527,6 +533,7 @@ CC NO. OFF = NOT SENT</div></section>
             
     </div>
   </div>
+  <div id="cpk" hidden><div id="cpw"><div id="cpl"></div><i id="cpm"></i></div></div>
   <div id="dock" class="off">
     <div id="urb">
       <button id="undo" class="ar" aria-label="UNDO"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button>
@@ -535,7 +542,7 @@ CC NO. OFF = NOT SENT</div></section>
       <button id="prb" class="ar" aria-label="PRESET MENU"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg></button>
     </div>
     <div id="piano"><div id="pk"></div></div>
-    <button id="smp"><span id="smpn"></span></button><input type="file" id="smpf" accept=".wav,.mp3,audio/wav,audio/x-wav,audio/mpeg,audio/mp3">
+    <button id="ccb" aria-label="CONTROL CHANGE">CC</button><div id="ccp"></div>
     <div id="pdots" hidden></div>
     <div id="unib" hidden><button class="sm" id="unic">CANCEL</button><span id="unit"></span><button class="sm go" id="unid">DONE</button></div>
   </div>
@@ -637,10 +644,9 @@ const TILT_START_GUARD=300;// 持続音を停止した直後(ms)は発音を無�
 
 /* ===== 音色レジストリ ===== */
 const TIMBRES={piano:{name:'Piano',desc:'SALAMANDER GRAND · SAMPLED',start:(m,v)=>pianoStart(m,v)},
-  sample:{name:'Sample',desc:'USER SAMPLE · WAV / MP3',start:()=>null},
   midi:{name:'MIDI',desc:'WEBSOCKET MIDI OUT',start:()=>null}};
-const SMP_LONG_MS=300;                                   // これ以上押し続けると「長押し」=ループ再生
-const hasS=f=>f.timbre==='sample'?!!f.snd:f.timbre==='midi'?(f.notes.length>0||(!!f.ccOn&&(+f.ccP>=0||+f.ccR>=0))||(!!f.mvOn&&(+f.mvX>=0||+f.mvY>=0))):f.notes.length>0;   // 鳴らせる設定があるか(sample=音源あり / 他=音程あり)
+/* 音色はMIDI固定。鳴らせる設定があるか(音程 / CC / MOVE のどれか) */
+const hasS=f=>f.notes.length>0||(!!f.ccOn&&(+f.ccP>=0||+f.ccR>=0))||(!!f.mvOn&&(+f.mvX>=0||+f.mvY>=0));
 /* ===== サステインペダル =====
    サステインONのピアノ鍵盤が発音している間 = ペダルが踏まれた状態(ped.n>0)。
    踏まれている間に離されたピアノの音は止めずに保留(ped.hold)し、ペダルONの鍵盤が全て離れた時にまとめて止める。ピアノ以外の音色は対象外 */
@@ -653,14 +659,15 @@ function pianoVoices(k,v){const vs=k.notes.map(m=>TIMBRES.piano.start(m,v)),src=
     if(src)ped.n=Math.max(0,ped.n-1);                        // ペダルON鍵盤を離す → ペダルも離れる
     if(ped.n>0){ped.hold.push(rl);return}                    // まだ踏まれている → 音を保留
     const h=ped.hold;ped.hold=[];h.forEach(g=>g());rl()}}]}  // ペダルが離れた → 保留中の音と自分の音を止める
-const startVoices=(k,v)=>k.timbre==='sample'?[sampleStart(k,v)]:k.timbre==='midi'?midiVoices(k,v):k.timbre==='piano'?pianoVoices(k,v):k.notes.map(m=>(TIMBRES[k.timbre]||TIMBRES.piano).start(m,v));
+/* MIDI接続中=MIDI送信のみ / 未接続=内蔵ピアノ */
+const startVoices=(k,v)=>mid.state==='open'?midiVoices(k,v):pianoVoices(k,v);
 
 /* ===== OTHER SETTINGS レジストリ =====
    新しい項目を足す手順: ① この配列に {id,name,fields:[鍵盤に保存するプロパティ名],has:v=>この設定が有効な鍵盤か} を追加
    ② index.html の #oth 内に <section data-oset="id"><h3>…</h3>…</section> を追加(UNIFYボタンは自動で付く)
    UNIFY(設定統一)は fields の値を、has を満たす他の鍵盤へコピーする */
 const OSET=[{id:'tt',name:'TILT THRESHOLD',fields:['tt'],has:v=>v.type==='shake'},
-  {id:'sp',name:'SUSTAIN PEDAL',fields:['sp'],has:v=>v.timbre==='piano'}];
+  {id:'sp',name:'SUSTAIN PEDAL',fields:['sp'],has:v=>true}];
 
 /* ===== 音源設定(ここを調整) ===== */
 const REC={
@@ -907,7 +914,7 @@ function prune(){                                                  // 壊れた�
   cons=cons.filter(c=>{c.children=[...new Set(c.children||[])].filter(id=>id!==c.mother&&get(id));if(!c.color)c.color='#ffffff';delete c.mode;return get(c.mother)&&c.children.length});
   keys.forEach(k=>{if(!k.ov||typeof k.ov!=='object')k.ov={};
     for(const id of Object.keys(k.ov))if(!cons.some(c=>c.id===id&&c.children.includes(k.id)))delete k.ov[id];
-    for(const o of Object.values(k.ov))OSET.forEach(d=>d.fields.forEach(f=>{delete o[f]}))});   // 旧データの上書きを掃除
+    for(const o of Object.values(k.ov)){OSET.forEach(d=>d.fields.forEach(f=>{delete o[f]}));delete o.timbre;delete o.snd;delete o.sname}});   // 旧データの上書きを掃除
   [...cst.keys()].forEach(id=>{if(!conById(id))cst.delete(id)});[...mstep.keys()].forEach(id=>{if((mstep.get(id)||0)>consOfMother(id).length)mstep.delete(id)});conSeq=conSeq.filter(id=>conById(id))}
 function refreshAll(){keys.forEach(k=>place(k,1));drawWeb()}
 function conRefresh(c){[c.mother,...c.children].forEach(id=>{const k=get(id);if(k)place(k,1)});refreshLit()}
@@ -1038,7 +1045,7 @@ function refreshLit(){
 
 /* ===== 描画 ===== */
 function mk(k){if(!['circle','rect','dot'].includes(k.shape))k.shape='circle';if(!Array.isArray(k.notes))k.notes=[];if(typeof k.label!=='string')k.label='';delete k.vm;delete k.vt;delete k.vl;delete k.vs;k.tt=clamp(+k.tt>0?Math.round(+k.tt):TILT_TRIG,40,TILT_MAX);
-  if(!TIMBRES[k.timbre])k.timbre='piano';if(!k.name)k.name=newPlanet();if(!k.ov||typeof k.ov!=='object')k.ov={};   // 鍵盤名は自動(惑星名)
+  k.timbre='midi';delete k.snd;delete k.sname;if(!k.name)k.name=newPlanet();if(!k.ov||typeof k.ov!=='object')k.ov={};   // 鍵盤名は自動(惑星名)
   k.type=k.type==='shake'?'shake':'key';k.mute=!!k.mute;k.sp=!!k.sp;
   k.ch=clamp(Math.round(+k.ch)||1,1,16);k.ccOn=!!k.ccOn;k.ccN=clamp(Number.isFinite(+k.ccN)?Math.round(+k.ccN):1,0,127);
   k.ccP=clamp(Number.isFinite(+k.ccP)?Math.round(+k.ccP):127,-1,127);k.ccR=clamp(Number.isFinite(+k.ccR)?Math.round(+k.ccR):0,-1,127);k.mvOn=!!k.mvOn;k.mvX=clamp(Number.isFinite(+k.mvX)?Math.round(+k.mvX):1,-1,127);k.mvY=clamp(Number.isFinite(+k.mvY)?Math.round(+k.mvY):2,-1,127);   // MOVE: 演奏中に動かせる / X方向CC / Y方向CC(-1=送らない)
@@ -1089,7 +1096,7 @@ pop.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
 let lastEmpty={t:0,x:0,y:0};
 function setMode(m){if(uni)uniAbort();mode=m;document.body.dataset.mode=m;releaseTilt();blurAll();mq.hidden=true;emptyClear();
   closeSheet();active.forEach(dropA);active.clear();midPanic();conReset();drawWeb();lastEmpty.t=0;
-  hidePop();preClose();slideReset();select(null);updateInfo();hint();renderPager()}
+  hidePop();preClose();$('#mid').hidden=true;slideReset();select(null);updateInfo();hint();renderPager()}
 
 /* ===== 演奏 ===== */
 function press(ke,e){const a=startKey(ke);if(!a)return;ke.setPointerCapture(e.pointerId);const[px,py]=P(e);a.sx=px;a.sy=py;active.set(e.pointerId,a)}
@@ -1332,7 +1339,7 @@ stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',e
 
 function addKey(x,y){const s=DEFAULT_SIZE;
   const k={id:uid(),x:clamp(x-s/2,0,stage.clientWidth-s),y:clamp(y-s/2,0,stage.clientHeight-s),
-    w:s,h:s,shape:'circle',timbre:'piano',color:'#ffffff',notes:[],name:newPlanet(),ov:{},tt:TILT_TRIG,type:'key',mute:false};   // 音程・表示名ともに未設定で生成
+    w:s,h:s,shape:'circle',timbre:'midi',color:'#ffffff',notes:[],name:newPlanet(),ov:{},tt:TILT_TRIG,type:'key',mute:false};   // 音程・表示名ともに未設定で生成
   keys.push(k);mk(k);select(k.id);save();hint()}
 
 /* ===== 編集モード: ADD/PASTE・範囲選択・COPY/DUPLICATE ===== */
@@ -1364,7 +1371,7 @@ function deleteKey(id){releaseTilt(id);
   hidePop();drawWeb();save();hint()}
 
 /* ===== 鍵盤設定ポップアップ(鍵盤を選択すると出る) / 音程設定ピアノ(画面下部ドック) ===== */
-let sk=null,pg=null,otherOn=false,pianoWW=26,pw0=0,wm=[],upos=null,pscroll=-1,lastPg=null,moreOn=false;const sheet=$('#sheet');
+let sk=null,pg=null,otherOn=false,pianoWW=26,pw0=0,wm=[],upos=null,pscroll=-1,lastPg=null,moreOn=false,ccView=false;const sheet=$('#sheet');
 const testing=()=>!!(sk&&otherOn&&!sheet.hidden);          // 「その他の設定」を開いている間だけ TILT のテスト対象にする
 (()=>{const sw=$('#sw');PRESETS.forEach(c=>{const b=document.createElement('button');b.dataset.c=c;b.style.setProperty('--c',c);sw.appendChild(b)});
   sw.insertAdjacentHTML('beforeend','<label><input type="color" id="cc"></label>')})();
@@ -1395,8 +1402,8 @@ function buildPiano(){const pn=$('#piano'),w=pn.clientWidth;if(!w||w===pw0)retur
     else{d.className='w';d.style.left=wi*WW+'px';d.style.width=WW+'px';if(m%12===0)d.textContent=nn(m);wm.push(m);wi++}
     pk.appendChild(d)}
   pk.style.width=wi*WW+'px';syncPiano();if(pscroll>=0){pscroll=pscroll*WW/prevWW;$('#piano').scrollLeft=pscroll}else scrollPiano()}   // 初回だけ選択音のオクターブへ。以降はスクロール位置を維持
-function syncPiano(){const v=sk?V():null,n=v?v.notes:[],smp=!!v&&v.timbre==='sample';
-  $('#dock').classList.toggle('smp',smp);$('#smpn').textContent=smp?(v.snd&&v.sname?v.sname:'音源を選択'):'';$$('#pk [data-m]').forEach(d=>d.classList.toggle('sel',n.includes(+d.dataset.m)));
+function syncPiano(){const v=sk?V():null,n=v?v.notes:[];
+  $('#dock').classList.toggle('cc',ccView);$('#ccb').classList.toggle('on',ccView);$$('#pk [data-m]').forEach(d=>d.classList.toggle('sel',n.includes(+d.dataset.m)));
   $('#dock').classList.toggle('off',!sk);
   {const pn=$('#piano');if(pscroll>=0&&pn.clientWidth)pn.scrollLeft=pscroll}}   // 非表示で失われたスクロール位置を復元
 function scrollPiano(){const n=sk?V().notes:[],m0=n.length?Math.floor(Math.min(...n)/12)*12:48;   // 選択音のあるオクターブ(未設定はC3)を左端に
@@ -1428,17 +1435,17 @@ function syncSheet(){
   $('#pgd').hidden=pgs.length<2;$('#pgd').innerHTML=pgs.map((id,i)=>'<i data-i="'+i+'"'+(id===pg?' class="on"':'')+'></i>').join('');
   $('#rowSC').hidden=star;$('#otherBtn').hidden=star;                                                       // 形・色は通常ページのみ(星座ページは星座の色)
   const cb=star?conBlock(c,1):mine.map(x=>conBlock(x,0)).join('');$('#moreBtn').hidden=!cb||star;$('#moreBtn').textContent=moreOn?'LESS ▴':'MORE ▾';$('#secCon').hidden=!cb||(!star&&!moreOn);$('#cbox').innerHTML=cb;   // MOREで折りたたむのはmother(通常ページ)のみ。child(星座ページ)は常に表示
-  $('#typeB').textContent=shk?'TILT':'KEY';$('#timbreB').textContent=TIMBRES[v.timbre].name;$('#shapeB').innerHTML=SHP[sk.shape];$('#colB').style.setProperty('--c',v.color);
+  $('#typeB').textContent=shk?'TILT':'KEY';$('#chB').textContent='CH '+v.ch;$('#shapeB').innerHTML=SHP[sk.shape];$('#colB').style.setProperty('--c',v.color);
   if(!colCon){$$('#sw button').forEach(b=>b.classList.toggle('on',b.dataset.c===v.color));$('#cc').value=v.color}
   OSET.forEach(d=>{const sc=$('#oth [data-oset="'+d.id+'"]');if(sc)sc.hidden=!uniHas(d,sk)});$('#onone').hidden=OSET.some(d=>uniHas(d,sk));$('#creset').hidden=!star;
   $$('#pedseg button').forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===!!sk.sp));$('#ts').value=v.tt;tlab(v.tt);mo.mv=0;$('#vfill').style.transform='scaleX(0)';$('#vmeter').classList.remove('hit');
   $('#vres').textContent=motionHint();
-  $('#midBtn').hidden=v.timbre!=='midi';syncMid();
+  syncCC();
   $$('h3[data-f]').forEach(h=>h.classList.toggle('ov',star&&h.dataset.f.split(',').some(f=>f in ov)));   // ●=この星座で上書き中の項目
   syncPiano()}
 const apply=()=>{place(sk);updateBox();save();syncSheet()};
 function openSheet(k){if(sk)lastPg=pg;releaseTilt();sk=k;pg=startPg(k);moreOn=false;otherOn=false;$('#oth').hidden=true;$('#mid').hidden=true;sheet.classList.remove('big');closeDD();sheet.hidden=false;syncSheet();placeSheet()}
-function closeSheet(){closeDD();if(!sk&&sheet.hidden)return;if(sk)lastPg=pg;sheet.classList.remove('big');releaseTilt();blurAll();sheet.hidden=true;$('#oth').hidden=true;$('#mid').hidden=true;sk=null;pg=null;otherOn=false;syncPiano()}
+function closeSheet(){closePk();closeDD();if(!sk&&sheet.hidden)return;if(sk)lastPg=pg;sheet.classList.remove('big');releaseTilt();blurAll();sheet.hidden=true;$('#oth').hidden=true;$('#mid').hidden=true;sk=null;pg=null;otherOn=false;syncPiano()}
 /* ページ切替: 下のドット(タップ) / 横スワイプ。通常 → 星座A → 星座B → … */
 function goTo(i){if(sws)return;const p=pages();if(i<0||i>=p.length||p[i]===pg)return;releaseTilt();pg=p[i];closeDD();syncSheet();placeSheet();
   $('#spb').animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'})}
@@ -1482,9 +1489,9 @@ sheet.addEventListener('touchstart',e=>{swOff();sw0=null;if(!sk||sws||e.touches.
 /* ドロップダウン: ボタンをタップ → すぐ下に選択肢 → もう一度タップして決定(外をタップで閉じる) */
 const dd=$('#dd'),ddl=$('#ddl'),ddsw=$('#sw');let ddBtn=null;
 function closeDD(){if(dd.hidden)return;dd.hidden=true;if(ddBtn)ddBtn.classList.remove('open');ddBtn=null}
-function openDD(btn,kind,items,cur,fn){
+function openDD(btn,kind,items,cur,fn,grid){
   if(!dd.hidden&&ddBtn===btn){closeDD();return}
-  closeDD();ddBtn=btn;btn.classList.add('open');ddl.hidden=kind!=='list';ddsw.hidden=kind!=='color';
+  closeDD();ddBtn=btn;btn.classList.add('open');ddl.hidden=kind!=='list';ddl.classList.toggle('grid',!!grid);ddsw.hidden=kind!=='color';
   if(kind==='list'){ddl.innerHTML='';items.forEach(it=>{const b=document.createElement('button');b.className=it.v===cur?'on':'';b.innerHTML=it.h;b.onclick=()=>{closeDD();fn(it.v)};ddl.appendChild(b)})}
   dd.style.minWidth=btn.offsetWidth+'px';dd.hidden=false;
   const sr=stage.getBoundingClientRect(),br=btn.getBoundingClientRect(),W=stage.clientWidth,H=stage.clientHeight,h=dd.offsetHeight;
@@ -1508,7 +1515,7 @@ function setShape(v){if(pg||!sk)return;sk.shape=v;
     sk.w=sk.h=s;sk.x=clamp(cx-s/2,0,stage.clientWidth-s);sk.y=clamp(cy-s/2,0,stage.clientHeight-s)}
   apply()}
 $('#typeB').onclick=()=>sk&&openDD($('#typeB'),'list',[{v:'key',h:'KEY'},{v:'shake',h:'TILT'}],V().type,val=>{releaseTilt(sk.id);setF('type',val);apply()});   // TILTのセンサー許可は次のタップ/「その他の設定」で要求
-$('#timbreB').onclick=()=>sk&&openDD($('#timbreB'),'list',Object.entries(TIMBRES).map(([id,t])=>({v:id,h:t.name})),V().timbre,val=>{setF('timbre',val);apply()});
+$('#chB').onclick=()=>sk&&openDD($('#chB'),'list',Array.from({length:16},(_,i)=>({v:i+1,h:''+(i+1)})),V().ch,val=>{setF('ch',val);apply()},1);
 $('#shapeB').onclick=()=>sk&&openDD($('#shapeB'),'list',Object.keys(SHP).map(v=>({v,h:SHP[v]+v})),sk.shape,setShape);
 let colTarget=null,colCon=false;                                    // 色リストの適用先(鍵盤 / 星座)
 function openCol(btn,cur,fn,con){colTarget=fn;colCon=con;$$('#sw button').forEach(b=>b.classList.toggle('on',b.dataset.c===cur));$('#cc').value=cur;openDD(btn,'color')}
@@ -1520,8 +1527,7 @@ $('#pk').onclick=e=>{const d=e.target.closest('[data-m]');if(!d||!sk)return;cons
   else{n.push(m);audition([m],.7,700)}
   setF('notes',n);apply()};
 /* 試聴: 表示中ページの音色で、選択中の音程(和音含む)を鳴らす。未設定なら何もしない */
-function audition(notes,vel,ms){if(!notes.length)return;initAudio();const T=TIMBRES[V().timbre]||TIMBRES.piano;
-  const vs=V().timbre==='midi'?midiVoices({...V(),notes,ccOn:false},vel):notes.map(m=>T.start(m,vel));setTimeout(()=>vs.forEach(v=>v&&v.release()),ms)}
+function audition(notes,vel,ms){if(!notes.length)return;initAudio();const vs=startVoices({...V(),notes,ccOn:false,mvOn:false,sp:false},vel);setTimeout(()=>vs.forEach(v=>v&&v.release()),ms)}   // 試聴: MIDI接続中ならMIDI / 未接続ならピアノ
 /* 星座ブロック: 色変更 / 解散(mother) / 星座から外す(child)。削除系は2段階タップで確定 */
 let dT;
 $('#moreBtn').onclick=()=>{moreOn=!moreOn;closeDD();syncSheet();placeSheet()};
@@ -1544,6 +1550,38 @@ function histGo(d){histCommit();const n=hpos+d;if(n<0||n>=hist.length)return;hpo
 $('#undo').onclick=()=>histGo(-1);$('#redo').onclick=()=>histGo(1);
 $('#piano').addEventListener('scroll',()=>{const pn=$('#piano');if(pn.clientWidth)pscroll=pn.scrollLeft},{passive:true});
 buildPiano();
+/* --- CCパネル(下部): フェーダーの代わりに「セル」を使う。右/上ドラッグで増加・左/下ドラッグで減少 / タップ右半分=+1・左半分=−1 / トグルはタップで切替 --- */
+const CCC=[{f:'ccOn',l:'CC',g:'cc',tg:1},{f:'ccN',l:'NO',g:'cc',a:0,z:127},{f:'ccP',l:'PRS',g:'cc',a:-1,z:127},{f:'ccR',l:'REL',g:'cc',a:-1,z:127},
+  {f:'mvOn',l:'MOVE',g:'mv',tg:1},{f:'mvX',l:'X',g:'mv',a:-1,z:127},{f:'mvY',l:'Y',g:'mv',a:-1,z:127}];
+const CCM=Object.fromEntries(CCC.map(c=>[c.f,c]));
+(()=>{const p=$('#ccp');['cc','mv'].forEach(g=>{const d=document.createElement('div');d.className='cg';d.dataset.g=g;
+  d.innerHTML=CCC.filter(c=>c.g===g).map(c=>`<button class="cc${c.tg?' tg':''}" data-cf="${c.f}"><b>${c.l}</b><output></output></button>`).join('');p.appendChild(d)})})();
+function syncCC(){if(!sk)return;const v=V(),ov=(pg&&sk.ov[pg])||{};
+  $$('#ccp .cc').forEach(b=>{const c=CCM[b.dataset.cf],x=v[c.f];
+    b.querySelector('output').textContent=c.tg?(x?'ON':'OFF'):(x<0?'OFF':x);
+    b.classList.toggle('on',!!c.tg&&!!x);b.classList.toggle('dis',!c.tg&&!v[c.g==='cc'?'ccOn':'mvOn']);b.classList.toggle('ov',!!pg&&c.f in ov)})}
+const ccp=$('#ccp');
+/* ホイール式ピッカー: 数値セルをタップ → 現在値の周辺が見えるリストが出る。慣性スクロール+スナップで中央の値を選ぶ。
+   中央の値をタップ or 外側をタップで閉じる / 別の数字をタップするとそこへ移動 */
+const cpk=$('#cpk'),cpw=$('#cpw'),cpl=$('#cpl'),ROW=36;let cpc=null;
+function closePk(){if(cpk.hidden)return;cpk.hidden=true;cpc=null;cpl.innerHTML='';if(sk)apply()}
+function cpMark(){if(!cpc)return;const it=cpl.querySelectorAll('.ci'),i=clamp(Math.round(cpl.scrollTop/ROW),0,it.length-1);
+  if(cpc.i!==i){if(it[cpc.i])it[cpc.i].classList.remove('cur');cpc.i=i}it[i].classList.add('cur');return i}
+function openPk(b,c){const v=+V()[c.f];cpc={c,b,i:-1};cpl.innerHTML='';
+  let h='<div class="sp"></div>';for(let n=c.a;n<=c.z;n++)h+='<i class="ci" data-v="'+n+'">'+(n<0?'OFF':n)+'</i>';cpl.innerHTML=h+'<div class="sp"></div>';
+  cpk.hidden=false;
+  const ar=$('#app').getBoundingClientRect(),br=b.getBoundingClientRect(),dr=$('#dock').getBoundingClientRect(),W=cpw.offsetWidth,H=cpw.offsetHeight;
+  cpw.style.left=clamp(br.left+br.width/2-W/2-ar.left,4,Math.max(4,ar.width-W-4))+'px';cpw.style.top=Math.max(4,dr.top-ar.top-H-8)+'px';
+  cpl.scrollTop=(clamp(v,c.a,c.z)-c.a)*ROW;cpMark()}
+cpl.addEventListener('scroll',()=>{if(!cpc)return;const i=cpMark(),v=cpc.c.a+i;if(v!==+V()[cpc.c.f]){setF(cpc.c.f,v);syncCC()}},{passive:true});
+cpl.addEventListener('click',e=>{const t=e.target.closest('.ci');if(!t||!cpc)return;const i=+t.dataset.v-cpc.c.a;
+  if(i===cpc.i)closePk();else cpl.scrollTo({top:i*ROW,behavior:'smooth'})});
+cpk.addEventListener('click',e=>{if(e.target===cpk)closePk()});
+ccp.addEventListener('pointerdown',e=>{const b=e.target.closest('.cc');if(!b||!sk||b.classList.contains('dis'))return;const c=CCM[b.dataset.cf];
+  if(c.tg){setF(c.f,!V()[c.f]);apply();vib(8)}});               // ON/OFFはタップで即切替
+ccp.addEventListener('click',e=>{const b=e.target.closest('.cc');if(!b||!sk||b.classList.contains('dis'))return;const c=CCM[b.dataset.cf];
+  if(!c.tg)openPk(b,c)});                                         // 数値セル → ホイールを開く
+$('#ccb').onclick=()=>{closePk();ccView=!ccView;closeDD();syncPiano();syncPiano()};   // CCボタン: ピアノ ⇄ CCパネル
 
 /* ===== ページ(複数キャンバス) / プリセット ===== */
 let sliding=0;
@@ -1598,7 +1636,7 @@ const curPre=()=>presets.find(x=>x.id===pre.sel);
 $('#prb').onclick=()=>{if(!pop.hidden){hidePop();return}preClose();closeSheet();select(null);
   showPop(stage.clientWidth,stage.clientHeight-8,[
     {t:'DELETE CURRENT PAGE',d:1,conf:1,fn:()=>{if(cvs.length>1)delPage();else{histCommit();loadState([],[]);save();notify('PAGE CLEARED',1200);vib(30)}}},
-    {t:'SAVE NEW PRESET',fn:()=>preOpen('new')},{t:'UPDATE PRESET',fn:()=>preOpen('update')},{t:'PRESET LIST',fn:()=>preOpen('list')}],false,1);
+    {t:'SAVE NEW PRESET',fn:()=>preOpen('new')},{t:'UPDATE PRESET',fn:()=>preOpen('update')},{t:'PRESET LIST',fn:()=>preOpen('list')},{t:'SETTINGS',fn:openSettings}],false,1);
   pop.classList.add('menu');pop.style.left=stage.clientWidth/2+'px';pop.style.top=Math.max(6,(stage.clientHeight-pop.offsetHeight)/2)+'px'};   // 画面中央・全項目同じ幅
 $('#pclose').onclick=preClose;
 $('#pname').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();blurAll()}});
@@ -1648,39 +1686,6 @@ function uniDone(){const u=uni;if(!u)return;const src=pkeys(u.sp).find(k=>k.id==
   uniEnd();notify(n?'UNIFIED · '+n+' PAD'+(n>1?'S':''):'NOTHING SELECTED',1600);if(n)vib(15)}
 $('#unic').onclick=uniEnd;$('#unid').onclick=uniDone;
 
-/* ===== SAMPLE音色: 端末のwav/mp3をIndexedDBに保存して鳴らす =====
-   タップ=最後まで再生 / 長押し(SMP_LONG_MS以上)=終わったら最初から繰り返し、離すと停止 */
-const sbufs=new Map(),sload=new Map();
-function sndLoad(id){if(sbufs.has(id))return Promise.resolve(sbufs.get(id));if(sload.has(id))return sload.get(id);
-  const p=(async()=>{try{const r=await idb.get('snd:'+id);if(!r)return null;ensureCtx();
-      const b=await ac.decodeAudioData(r.ab.slice(0));sbufs.set(id,b);return b}catch{return null}finally{sload.delete(id)}})();
-  sload.set(id,p);return p}
-function sndPreload(){const ids=new Set(),scan=ks=>ks.forEach(k=>{if(k.snd)ids.add(k.snd);Object.values(k.ov||{}).forEach(o=>o&&o.snd&&ids.add(o.snd))});
-  cvs.forEach(p=>scan(p.keys));scan(keys);presets.forEach(p=>scan(p.keys));ids.forEach(sndLoad)}
-function sampleStart(k,vel){
-  const id=k.snd;let src=null,out=null,buf=null,held=true,long=false,dead=false,ended=true,tm=null;
-  const gain=(.2+.8*Math.pow(vel,1.3))*.9;
-  const go=(b,loop)=>{if(dead)return;const s=ac.createBufferSource(),o=ac.createGain();
-    s.buffer=b;s.loop=loop;o.gain.value=gain;s.connect(o);o.connect(bus);
-    s.onended=()=>{if(src===s){ended=true;try{o.disconnect()}catch{}}};
-    src=s;out=o;ended=false;s.start()};
-  if(id){const b=sbufs.get(id);
-    if(b){buf=b;go(b,false)}else sndLoad(id).then(b=>{if(b&&!dead){buf=b;go(b,long)}})}
-  tm=setTimeout(()=>{if(dead||!held)return;long=true;                  // 長押し確定: ループON(既に終わっていれば頭から再開)
-    if(src&&!ended)src.loop=true;else if(buf)go(buf,true)},SMP_LONG_MS);
-  return{release(){if(!held)return;held=false;clearTimeout(tm);
-    if(!long)return;                                                   // タップ: そのまま最後まで鳴らす
-    dead=true;if(!src||!out)return;const x=ac.currentTime;
-    out.gain.cancelScheduledValues(x);out.gain.setValueAtTime(out.gain.value,x);out.gain.setTargetAtTime(0,x,.03);
-    try{src.stop(x+.25)}catch{}}}}
-$('#smp').onclick=()=>{if(sk&&V().timbre==='sample')$('#smpf').click()};
-$('#smpf').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f||!sk)return;const k=sk;
-  try{initAudio();const ab=await f.arrayBuffer(),b=await ac.decodeAudioData(ab.slice(0)),id='s'+Date.now().toString(36)+(uidN++).toString(36);
-    await idb.set('snd:'+id,{name:f.name,ab});sbufs.set(id,b);
-    if(sk!==k)return;setF('snd',id);setF('sname',f.name);apply();
-    const vs=sampleStart(V(),.8);setTimeout(()=>vs.release(),100)}      // 設定直後に試聴
-  catch{notify('CANNOT LOAD AUDIO FILE',2200)}};
-
 /* ===== MIDI出力(WebSocket) =====
    iOSにはWeb MIDIが無いので、JSONをWebSocketでWindowsの中継スクリプトへ送る。送信メッセージ(1行1メッセージ・テキストフレーム):
      {"type":"hello","app":"freekeys","ver":1}            接続直後に1回
@@ -1727,22 +1732,12 @@ $('#murl').value=mid.url;
 $('#murl').onchange=e=>{mid.url=e.target.value.trim()||mid.url;e.target.value=mid.url;saveM();if(mid.want)midConnect()};
 $('#murl').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur()}});
 $('#mcon').onclick=()=>{if(mid.want||mid.ws)midDisconnect();else{mid.url=$('#murl').value.trim()||mid.url;midConnect()}};
-$('#mtest').onclick=()=>{if(!sk)return;const ch=clamp(Math.round(+V().ch)||1,1,16);midNoteOn(ch,60,100);setTimeout(()=>midNoteOff(ch,60),300)};
-$('#midBtn').onclick=()=>{if(!sk)return;closeDD();$('#mid').hidden=false;syncMid();midUI()};
+$('#mtest').onclick=()=>{midNoteOn(1,60,100);setTimeout(()=>midNoteOff(1,60),300)};
+function openSettings(){closeDD();$('#mid').hidden=false;midUI()}
 $('#mback').onclick=()=>{blurAll();$('#mid').hidden=true};
-$('#mccs').onclick=e=>{const b=e.target.closest('button');if(!b||!sk)return;setF('ccOn',b.dataset.v==='1');apply()};
-$('#mmvs').onclick=e=>{const b=e.target.closest('button');if(!b||!sk)return;setF('mvOn',b.dataset.v==='1');apply()};
-[['#mch','ch'],['#mcn','ccN'],['#mcp','ccP'],['#mcr','ccR'],['#mvx','mvX'],['#mvy','mvY']].forEach(([s,f])=>$(s).oninput=e=>{if(!sk)return;setF(f,+e.target.value);apply()});
-function syncMid(){if(!sk)return;const v=V(),f=n=>n<0?'OFF':n;
-  $('#mch').value=v.ch;$('#mcho').textContent='CH '+v.ch;
-  $$('#mccs button').forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===!!v.ccOn));
-  [['#mcn','#mcno',v.ccN],['#mcp','#mcpo',v.ccP],['#mcr','#mcro',v.ccR]].forEach(([r,o,n])=>{$(r).value=n;$(o).textContent=f(n);$(r).disabled=!v.ccOn});
-  $$('#mmvs button').forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===!!v.mvOn));
-  [['#mvx','#mvxo',v.mvX],['#mvy','#mvyo',v.mvY]].forEach(([r,o,n])=>{$(r).value=n;$(o).textContent=f(n);$(r).disabled=!v.mvOn});
-  midUI()}
 /* ===== 起動 ===== */
 if(mid.want)midConnect();
-ensureCtx();keys.forEach(mk);prune();drawWeb();save();hist=[ser()];hpos=0;syncUR();setMode('play');loadRecorded();sndPreload();
+ensureCtx();keys.forEach(mk);prune();drawWeb();save();hist=[ser()];hpos=0;syncUR();setMode('play');loadRecorded();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch{}
 ['pointerdown','touchstart','pointerup','touchend','click'].forEach(ev=>addEventListener(ev,()=>{
   const g=ev==='pointerup'||ev==='touchend'||ev==='click';wake(g);

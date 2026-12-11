@@ -487,6 +487,13 @@ input[type=range]:disabled{opacity:.3}
       <div class="vrow"><label>ON RELEASE</label><input type="range" id="mcr" min="-1" max="127" step="1"><output id="mcro"></output></div>
       <div class="vh">VALUE OFF = NOT SENT
 CC IS SENT BEFORE NOTE ON / AFTER NOTE OFF</div></section>
+    <section><h3 data-f="mvOn,mvX,mvY">MOVE</h3>
+      <div class="seg" id="mmvs" style="margin-top:0"><button data-v="0">OFF</button><button data-v="1">ON</button></div>
+      <div class="vrow"><label>X CC NO.</label><input type="range" id="mvx" min="-1" max="127" step="1"><output id="mvxo"></output></div>
+      <div class="vrow"><label>Y CC NO.</label><input type="range" id="mvy" min="-1" max="127" step="1"><output id="mvyo"></output></div>
+      <div class="vh">PLAY MODE: DRAG THE PAD TO MOVE IT
+X: LEFT 0 → RIGHT 127 / Y: BOTTOM 0 → TOP 127
+CC NO. OFF = NOT SENT</div></section>
   </div>
 </div>
 <div id="app">
@@ -633,7 +640,7 @@ const TIMBRES={piano:{name:'Piano',desc:'SALAMANDER GRAND · SAMPLED',start:(m,v
   sample:{name:'Sample',desc:'USER SAMPLE · WAV / MP3',start:()=>null},
   midi:{name:'MIDI',desc:'WEBSOCKET MIDI OUT',start:()=>null}};
 const SMP_LONG_MS=300;                                   // これ以上押し続けると「長押し」=ループ再生
-const hasS=f=>f.timbre==='sample'?!!f.snd:f.timbre==='midi'?(f.notes.length>0||(!!f.ccOn&&(+f.ccP>=0||+f.ccR>=0))):f.notes.length>0;   // 鳴らせる設定があるか(sample=音源あり / 他=音程あり)
+const hasS=f=>f.timbre==='sample'?!!f.snd:f.timbre==='midi'?(f.notes.length>0||(!!f.ccOn&&(+f.ccP>=0||+f.ccR>=0))||(!!f.mvOn&&(+f.mvX>=0||+f.mvY>=0))):f.notes.length>0;   // 鳴らせる設定があるか(sample=音源あり / 他=音程あり)
 /* ===== サステインペダル =====
    サステインONのピアノ鍵盤が発音している間 = ペダルが踏まれた状態(ped.n>0)。
    踏まれている間に離されたピアノの音は止めずに保留(ped.hold)し、ペダルONの鍵盤が全て離れた時にまとめて止める。ピアノ以外の音色は対象外 */
@@ -954,23 +961,40 @@ const inKey=(k,x,y)=>{if(x<k.x||x>k.x+k.w||y<k.y||y>k.y+k.h)return false;
 /* 指の位置で重なっている全ての鍵盤を取得(上の鍵盤から順) */
 function hitAll(x,y){const r=[];for(let i=keys.length-1;i>=0;i--){if(inKey(keys[i],x,y))r.push(keys[i])}return r}
 /* 触れた位置に重なっている全ての鍵盤を同時に鳴らす(TILT鍵盤はミュート切替)。先頭の発音に残りをぶら下げて管理 */
-function pressAll(hs,e){const subs=[];
-  hs.forEach(k=>{if(E(k).type==='shake'){toggleMute(k);return}
+/* MOVE(MIDI鍵盤): ONの鍵盤は演奏モードでドラッグして動かせる。位置→CC(横=X / 縦=Y、下=0 上=127)を連続送信 */
+const isMv=f=>f.timbre==='midi'&&!!f.mvOn;
+/* TILT鍵盤のミュート切替は「押して離した時」: a.tt に溜めておき、離した/指が外れた時に確定。ドラッグ移動した場合は確定しない */
+function ttCommit(a,ok){const t=a.tt;a.tt=null;if(ok&&t)t.forEach(k=>{if(get(k.id))toggleMute(k)})}
+function mvCC(k,m){const f=E(k),ch=clamp(Math.round(+f.ch)||1,1,16),W=stage.clientWidth,H=stage.clientHeight;
+  if(f.mvX>=0){const v=clamp(Math.round(k.x/Math.max(1,W-k.w)*127),0,127);if(v!==m.lx){m.lx=v;midUsed.add(ch);midSend({type:'cc',ch,cc:f.mvX,val:v})}}
+  if(f.mvY>=0){const v=clamp(127-Math.round(k.y/Math.max(1,H-k.h)*127),0,127);if(v!==m.ly){m.ly=v;midUsed.add(ch);midSend({type:'cc',ch,cc:f.mvY,val:v})}}}
+function mvDrag(a,dx,dy){const m=a.mv,k=m.k;
+  if(!m.moved){if(Math.hypot(dx,dy)<10)return;m.moved=1;a.tt=null}   // 動かしたらミュート切替はしない
+  k.x=clamp(m.ox+dx,0,stage.clientWidth-k.w);k.y=clamp(m.oy+dy,0,stage.clientHeight-k.h);place(k);mvCC(k,m)}
+/* 触れた位置に重なっている全ての鍵盤を同時に鳴らす。TILT鍵盤は離した時にミュート切替 / MOVE鍵盤はドラッグで移動 */
+function pressAll(hs,e){const subs=[],tt=[];
+  hs.forEach(k=>{if(E(k).type==='shake'){tt.push(k);return}
     const el=els.get(k.id);if(!el)return;initAudio();const a=startKey(el);if(a)subs.push(a)});
-  if(!subs.length)return;
-  const a=subs[0];a.more=subs.slice(1);a.ke.setPointerCapture(e.pointerId);const[px,py]=P(e);a.sx=px;a.sy=py;active.set(e.pointerId,a)}
+  const mover=hs.find(k=>isMv(E(k)));let a;
+  if(subs.length){a=subs[0];a.more=subs.slice(1);a.ke.setPointerCapture(e.pointerId)}
+  else if(tt.length||mover){a={t:'psw',touched:1,sid:hs.map(k=>k.id).join(','),sp:null};try{stage.setPointerCapture(e.pointerId)}catch{}}
+  else return;
+  const[px,py]=P(e);a.sx=px;a.sy=py;
+  if(tt.length)a.tt=tt;
+  if(mover)a.mv={k:mover,ox:mover.x,oy:mover.y,moved:0,lx:-1,ly:-1};
+  active.set(e.pointerId,a)}
 function spRel(a){if(a.sp){a.sp.forEach(releaseKey);a.sp=null}}
 function slidePlay(e,a){const[x,y]=loc(e),hs=hitAll(x,y),sig=hs.length?hs.map(k=>k.id).join(','):null;if(sig===a.sid)return;
-  spRel(a);a.sid=sig;if(!hs.length)return;
+  spRel(a);ttCommit(a,true);a.sid=sig;if(!hs.length)return;       // 鍵盤から外れた=離した扱い(TILTはここでミュート切替)
   a.touched=1;emptySet(e.pointerId,false);                        // 滑らせている指自身は空白タッチ(WEAK)扱いにしない
-  const sp=[];
+  const sp=[],tt=[];
   hs.forEach(h=>{const ke=els.get(h.id);if(!ke)return;
-    if(E(h).type==='shake'){toggleMute(h);return}
+    if(E(h).type==='shake'){tt.push(h);return}
     initAudio();const s=startKey(ke);if(s)sp.push(s)});
-  a.sp=sp.length?sp:null}
+  a.sp=sp.length?sp:null;a.tt=tt.length?tt:null}
 function slideFromKey(e,a,mx,my,dx,dy){if(Math.hypot(dx,dy)<14)return;      // 少しの指のぶれでは離さない
   const[x,y]=loc(e);if([a,...(a.more||[])].some(o=>{const own=get(o.ke.dataset.id);return own&&inKey(own,x,y)}))return;
-  releaseKey(a);const b={t:'psw',sx:mx,sy:my,sid:null,sp:null,touched:1};active.set(e.pointerId,b);slidePlay(e,b)}
+  ttCommit(a,true);releaseKey(a);const b={t:'psw',sx:mx,sy:my,sid:null,sp:null,touched:1};active.set(e.pointerId,b);slidePlay(e,b)}
 function updateInfo(){const[st,tx]=pianoStatus(),lv=$('#lov');   // 状態・通知は画面上部の細いピルに表示(横向きでも読める向き)
   const paused=ever&&ac&&ac.state!=='running'&&!document.hidden;
   const m=flash||(paused?'AUDIO '+ac.state.toUpperCase()+' · TAP TO RESUME':st!=='ready'?tx:'');
@@ -1017,7 +1041,8 @@ function mk(k){if(!['circle','rect','dot'].includes(k.shape))k.shape='circle';if
   if(!TIMBRES[k.timbre])k.timbre='piano';if(!k.name)k.name=newPlanet();if(!k.ov||typeof k.ov!=='object')k.ov={};   // 鍵盤名は自動(惑星名)
   k.type=k.type==='shake'?'shake':'key';k.mute=!!k.mute;k.sp=!!k.sp;
   k.ch=clamp(Math.round(+k.ch)||1,1,16);k.ccOn=!!k.ccOn;k.ccN=clamp(Number.isFinite(+k.ccN)?Math.round(+k.ccN):1,0,127);
-  k.ccP=clamp(Number.isFinite(+k.ccP)?Math.round(+k.ccP):127,-1,127);k.ccR=clamp(Number.isFinite(+k.ccR)?Math.round(+k.ccR):0,-1,127);   // MIDI: ch / CC有効 / CC番号 / 押下値 / 離し値(-1=送らない)
+  k.ccP=clamp(Number.isFinite(+k.ccP)?Math.round(+k.ccP):127,-1,127);k.ccR=clamp(Number.isFinite(+k.ccR)?Math.round(+k.ccR):0,-1,127);k.mvOn=!!k.mvOn;k.mvX=clamp(Number.isFinite(+k.mvX)?Math.round(+k.mvX):1,-1,127);k.mvY=clamp(Number.isFinite(+k.mvY)?Math.round(+k.mvY):2,-1,127);   // MOVE: 演奏中に動かせる / X方向CC / Y方向CC(-1=送らない)
+     // MIDI: ch / CC有効 / CC番号 / 押下値 / 離し値(-1=送らない)
        // 未指定は通常鍵盤(後方互換)
   const e=document.createElement('div');e.dataset.id=k.id;e._n=0;
   e.innerHTML='<div class="g"></div><i class="n"></i><div class="lbl"></div>';
@@ -1078,7 +1103,7 @@ function startKey(ke){const k0=get(ke.dataset.id);if(!k0)return null;   // 発�
   const v=curVel(),T=TIMBRES[k.timbre]||TIMBRES.piano;   // 空白に触れている間 → WEAK / それ以外 → STRONG
   a.voices=startVoices(k,v);
   flash='VEL '+(v<LEVELS[1]?'WEAK':'STRONG');updateInfo();clearTimeout(press._t);press._t=setTimeout(()=>{flash='';updateInfo()},900);return a}
-function dropA(a){if(a.timer)clearTimeout(a.timer);spRel(a);                 // 進行中の操作を安全に終了
+function dropA(a){if(a.timer)clearTimeout(a.timer);spRel(a);a.tt=null;if(a.mv&&a.mv.moved)save();                 // 進行中の操作を安全に終了
   if(a.t==='play')releaseKey(a);
   else if(a.t==='link'){a.rb.remove();els.forEach(x=>x.classList.remove('ltg'))}else stopVoices(a)}
 function stopVoices(a){if(a.voices){a.voices.forEach(v=>v.release());a.voices=null}}
@@ -1265,6 +1290,7 @@ stage.addEventListener('pointerdown',e=>{
   active.set(e.pointerId,a)});
 stage.addEventListener('pointermove',e=>{const a=active.get(e.pointerId);if(!a)return;
   const[mx,my]=P(e),dx=mx-a.sx,dy=my-a.sy;
+  if(a.mv&&mode==='play'){mvDrag(a,dx,dy);return}   // MOVE鍵盤: 指に追従して移動+CC送信
   if(a.t==='link'){const[x,y]=loc(e),t=hitKey(x,y,a.k.id),id=t?t.id:null;a.rb.setAttribute('x2',x);a.rb.setAttribute('y2',y);
     if(id!==a.tg){if(a.tg)els.get(a.tg)?.classList.remove('ltg');a.tg=id;if(id){els.get(id)?.classList.add('ltg');vib(8)}}}
   else if(a.t==='play'){if(mode==='play'&&!uni)slideFromKey(e,a,mx,my,dx,dy)}   // 鍵盤から指を滑らせた
@@ -1288,6 +1314,7 @@ stage.addEventListener('pointermove',e=>{const a=active.get(e.pointerId);if(!a)r
     k.w=w;k.h=h;k.x=hx<0?o.x+o.w-w:hx===0?o.x+(o.w-w)/2:o.x;k.y=hy<0?o.y+o.h-h:hy===0?o.y+(o.h-h)/2:o.y;
     place(k);updateBox()}});
 const end=e=>{const a=active.get(e.pointerId);if(!a)return;active.delete(e.pointerId);spRel(a);
+  if(a.tt)ttCommit(a,e.type==='pointerup');if(a.mv&&a.mv.moved)save();   // 離した時にTILTのミュート切替 / 移動した位置を保存
   if(a.t==='play')releaseKey(a);
   
   else if(a.t==='link'){a.rb.remove();els.forEach(x=>x.classList.remove('ltg'));
@@ -1330,7 +1357,7 @@ function pasteAt(cx,cy){if(!clip)return;const W=stage.clientWidth,H=stage.client
 
 /* ===== 削除(ID基準で確実にクリーンアップ) ===== */
 function deleteKey(id){releaseTilt(id);
-  active.forEach((a,pid)=>{if(a.ke&&a.ke.dataset.id===id){releaseKey(a);active.delete(pid)}else if(a.k&&a.k.id===id){stopVoices(a);active.delete(pid)}});
+  active.forEach((a,pid)=>{if(a.mv&&a.mv.k.id===id)a.mv=null;if(a.tt)a.tt=a.tt.filter(x=>x.id!==id);if(a.ke&&a.ke.dataset.id===id){releaseKey(a);active.delete(pid)}else if(a.k&&a.k.id===id){stopVoices(a);active.delete(pid)}});
   const e=els.get(id);if(e)e.remove();els.delete(id);
   keys=keys.filter(k=>k.id!==id);multi=multi.filter(x=>x!==id);prune();refreshAll();   // mother削除=星座解散 / child削除=星座から除外
   if(sel===id)select(null);else updateBox();
@@ -1704,11 +1731,14 @@ $('#mtest').onclick=()=>{if(!sk)return;const ch=clamp(Math.round(+V().ch)||1,1,1
 $('#midBtn').onclick=()=>{if(!sk)return;closeDD();$('#mid').hidden=false;syncMid();midUI()};
 $('#mback').onclick=()=>{blurAll();$('#mid').hidden=true};
 $('#mccs').onclick=e=>{const b=e.target.closest('button');if(!b||!sk)return;setF('ccOn',b.dataset.v==='1');apply()};
-[['#mch','ch'],['#mcn','ccN'],['#mcp','ccP'],['#mcr','ccR']].forEach(([s,f])=>$(s).oninput=e=>{if(!sk)return;setF(f,+e.target.value);apply()});
+$('#mmvs').onclick=e=>{const b=e.target.closest('button');if(!b||!sk)return;setF('mvOn',b.dataset.v==='1');apply()};
+[['#mch','ch'],['#mcn','ccN'],['#mcp','ccP'],['#mcr','ccR'],['#mvx','mvX'],['#mvy','mvY']].forEach(([s,f])=>$(s).oninput=e=>{if(!sk)return;setF(f,+e.target.value);apply()});
 function syncMid(){if(!sk)return;const v=V(),f=n=>n<0?'OFF':n;
   $('#mch').value=v.ch;$('#mcho').textContent='CH '+v.ch;
   $$('#mccs button').forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===!!v.ccOn));
   [['#mcn','#mcno',v.ccN],['#mcp','#mcpo',v.ccP],['#mcr','#mcro',v.ccR]].forEach(([r,o,n])=>{$(r).value=n;$(o).textContent=f(n);$(r).disabled=!v.ccOn});
+  $$('#mmvs button').forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===!!v.mvOn));
+  [['#mvx','#mvxo',v.mvX],['#mvy','#mvyo',v.mvY]].forEach(([r,o,n])=>{$(r).value=n;$(o).textContent=f(n);$(r).disabled=!v.mvOn});
   midUI()}
 /* ===== 起動 ===== */
 if(mid.want)midConnect();
